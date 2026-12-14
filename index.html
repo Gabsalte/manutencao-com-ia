@@ -1,0 +1,1710 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Manutenção com IA</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap">
+<style>
+/* Layout: palco 1600×900 escalado; 8 telas (abertura, painel, seis ondas). Cada onda tem abas no topo,
+   uma por entrega; a aba mostra a entrega com animação em etapas. Lousa escura: azul = rotina de IA,
+   laranja = projeto, verde = feito, giz amarelo nas anotações. */
+:root{
+  --bg:#0B1120; --board:#111A2E; --panel:#17223B; --panel2:#1E2B49; --line:#2B3A5E; --line2:#53648C;
+  --ink:#EEF2F9; --ink2:#B5C0D6; --muted:#8393B0;
+  --blue:#3D8BFF; --blue2:#2A6FE0; --blue-soft:rgba(61,139,255,.16); --blue-line:rgba(61,139,255,.5);
+  --orange:#F08A3C; --orange-soft:rgba(240,138,60,.15); --orange-line:rgba(240,138,60,.5);
+  --red:#F0544A; --red-soft:rgba(240,84,74,.16); --green:#3CC48A; --green-soft:rgba(60,196,138,.15);
+  --chalk:#F5D25B;
+  --f:"Rubik",-apple-system,"Segoe UI",Arial,sans-serif; --giz:"Caveat","Brush Script MT",cursive;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.app{height:100%;display:flex;flex-direction:column;box-sizing:border-box;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tela{flex:1;min-height:0;position:relative;overflow:hidden}
+.palco{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;border-radius:22px;overflow:hidden;
+  background:radial-gradient(900px 500px at 0% 0%,rgba(61,139,255,.10),transparent 60%),radial-gradient(700px 420px at 100% 100%,rgba(240,138,60,.07),transparent 60%),var(--board);
+  box-shadow:0 30px 80px -30px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.04) inset}
+.palco::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:40px 40px;pointer-events:none}
+
+.barra{display:flex;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));flex-wrap:wrap}
+.bt{border:1px solid var(--line);background:var(--panel);border-radius:10px;height:38px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.bt:hover{background:var(--panel2)}
+.bt svg{width:18px;height:18px}
+.bt.pri{background:var(--blue2);border-color:var(--blue2)}
+.mapa{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.mapa::-webkit-scrollbar{display:none}
+.mp{flex:none;border:1px solid var(--line);background:transparent;border-radius:8px;padding:6px 10px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.mp.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.onde{font-size:13px;color:var(--muted);white-space:nowrap}
+
+/* tela e cabeçalho */
+.cena{position:absolute;inset:0;padding:44px 60px 40px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px;opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s}
+.cena.ativa{opacity:1;visibility:visible}
+.topo{display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+.titulo{display:flex;gap:20px;align-items:center}
+.num{width:76px;height:76px;border-radius:22px;display:grid;place-items:center;font-size:40px;font-weight:700;flex:none;background:var(--panel2);color:var(--ink)}
+.num.feita{background:var(--green);color:#0B1120}
+.num.agora{background:var(--blue);color:#fff}
+.olho{margin:0;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--blue)}
+.cena h1{margin:0;font-size:64px;line-height:1.04;font-weight:700;letter-spacing:-.02em}
+.cena h2{margin:4px 0 0;font-size:46px;line-height:1.08;font-weight:600;letter-spacing:-.01em}
+.sub{margin:6px 0 0;font-size:21px;line-height:1.4;color:var(--ink2);max-width:1000px}
+.giz{font-family:var(--giz);font-size:34px;font-weight:700;color:var(--chalk);transform:rotate(-1.5deg);margin:0;line-height:1.1}
+.estado{font-size:16px;font-weight:600;padding:8px 16px;border-radius:999px;white-space:nowrap}
+.estado.feita{background:var(--green-soft);color:#9EE6C4}
+.estado.agora{background:var(--blue-soft);color:#A9CBFF}
+.estado.plan{background:var(--panel2);color:var(--ink2)}
+
+/* abas */
+.abas{display:flex;gap:8px;flex-wrap:wrap}
+.aba{all:unset;box-sizing:border-box;cursor:pointer;font-size:16px;font-weight:500;padding:9px 16px;border-radius:999px;background:var(--panel);border:1.5px solid var(--line);color:var(--ink2);display:inline-flex;gap:9px;align-items:center;transition:background .2s,color .2s}
+.aba:hover{background:var(--panel2);color:var(--ink)}
+.aba:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.aba i{width:9px;height:9px;border-radius:99px;background:var(--line2)}
+.aba.ia i{background:var(--blue)}.aba.proj i{background:var(--orange)}.aba.ok i{background:var(--green)}
+.aba.on{background:var(--ink);color:#0B1120;border-color:var(--ink)}
+.area{flex:1;min-height:0;position:relative}
+.ap{position:absolute;inset:0;display:none;flex-direction:column;gap:18px}
+.ap.ativa{display:flex}
+.ap-cab{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.ap-cab h3{margin:0;font-size:32px;font-weight:600}
+.ap-cab p{margin:0;font-size:20px;color:var(--ink2)}
+.corpo{flex:1;min-height:0;position:relative;display:flex;align-items:center;gap:18px}
+.linha{display:flex;align-items:center;gap:16px}
+.coluna{display:flex;flex-direction:column;gap:12px}
+.cresce{flex:1;min-width:0}
+
+/* revelação em etapas */
+[data-s]{opacity:0;transform:translateY(16px);transition:opacity .5s ease,transform .55s cubic-bezier(.2,.75,.2,1)}
+[data-s].on{opacity:1;transform:none}
+[data-s][data-a="pop"]{transform:scale(.85)}
+[data-s][data-a="pop"].on{transform:none}
+[data-s][data-a="esq"]{transform:translateX(-30px)}
+[data-s][data-a="esq"].on{transform:none}
+
+/* peças */
+.no{background:var(--panel);border:1.5px solid var(--line);border-radius:18px;padding:16px 20px;display:flex;flex-direction:column;gap:5px;box-sizing:border-box}
+.no b{font-size:22px;font-weight:600;line-height:1.2}
+.no small{font-size:16px;line-height:1.35;color:var(--ink2)}
+.no.ia{background:linear-gradient(135deg,var(--blue2),var(--blue));border-color:transparent;box-shadow:0 14px 40px -16px rgba(61,139,255,.7)}
+.no.ia small{color:#DCE8FF}
+.no.proj{background:var(--orange-soft);border-color:var(--orange-line)}
+.no.ok{background:var(--green-soft);border-color:rgba(60,196,138,.5)}
+.pulsa{animation:pulsa 2.2s ease-in-out infinite}
+@keyframes pulsa{0%,100%{box-shadow:0 14px 40px -16px rgba(61,139,255,.7)}50%{box-shadow:0 0 0 10px rgba(61,139,255,.12),0 14px 40px -10px rgba(61,139,255,.9)}}
+.seta{flex:none;width:52px;height:4px;border-radius:2px;background:var(--line2);position:relative}
+.seta::after{content:"";position:absolute;right:-3px;top:-7px;border-style:solid;border-width:9px 0 9px 13px;border-color:transparent transparent transparent var(--line2)}
+.seta[data-s]{transform:scaleX(0);transform-origin:left}
+.seta[data-s].on{transform:none}
+.saida{display:flex;align-items:center;gap:14px;background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:12px 16px;font-size:20px;line-height:1.3}
+.saida small{display:block;font-size:15px;color:var(--muted)}
+.ic{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue)}
+.ic svg{width:20px;height:20px}
+.ic.la{background:var(--orange-soft);color:var(--orange)}
+.ic.vd{background:var(--green-soft);color:var(--green)}
+.ic.vm{background:var(--red-soft);color:var(--red)}
+.chip{display:inline-flex;align-items:center;gap:8px;font-size:18px;line-height:1.25;padding:8px 14px;border-radius:12px;background:var(--panel);border:1.5px solid var(--line)}
+.chip.ia{background:var(--blue-soft);border-color:var(--blue-line)}
+.chip.proj{background:var(--orange-soft);border-color:var(--orange-line)}
+.chip.ok{background:var(--green-soft);border-color:rgba(60,196,138,.5)}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.cartao{background:var(--panel);border:1.5px solid var(--line);border-radius:20px;padding:22px 24px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+.cartao h4{margin:0;font-size:24px;font-weight:600}
+.cartao p{margin:0;font-size:18px;line-height:1.4;color:var(--ink2)}
+.cartao.az{background:var(--blue-soft);border-color:var(--blue-line)}
+.cartao.ci{background:rgba(255,255,255,.03);border-style:dashed}
+.pilula{font-size:16px;padding:7px 14px;border-radius:999px;background:var(--panel2);color:var(--ink2)}
+.pilula.dep{background:var(--orange-soft);color:#FFC79C}
+.pilula.ok{background:var(--green-soft);color:#9EE6C4}
+.rodape{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.ex{font-size:14px;color:var(--muted);font-style:italic}
+
+/* visão geral da onda */
+.vg{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-content:start}
+.vgc{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1.5px solid var(--line);border-top:5px solid var(--line2);border-radius:16px;padding:26px 24px;min-height:150px;transition:transform .15s,background .15s}
+.vgc:hover{background:var(--panel2);transform:translateY(-3px)}
+.vgc:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.vgc.ia{border-top-color:var(--blue)}.vgc.proj{border-top-color:var(--orange)}.vgc.ok{border-top-color:var(--green)}
+.vgc b{font-size:26px;font-weight:600;line-height:1.2}
+.vgc span{font-size:18px;line-height:1.35;color:var(--ink2)}
+.vg.muitas{grid-template-columns:repeat(4,1fr);gap:12px}
+.vg.muitas .vgc{min-height:0;padding:16px 18px;gap:6px}
+.vg.muitas .vgc b{font-size:21px}
+.vg.muitas .vgc span{font-size:16px}
+.pronto{display:flex;align-items:center;gap:14px;font-size:19px;color:var(--ink2)}
+.pronto b{color:var(--ink)}
+.numerao{display:flex;flex-direction:column;gap:4px}
+.numerao b{font-size:96px;font-weight:700;line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.numerao span{font-size:19px;line-height:1.35;color:var(--ink2)}
+
+/* painel */
+.colunas{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;flex:1;min-height:0;align-items:start}
+.col{display:flex;flex-direction:column;gap:5px}
+.col-cab{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:14px;background:var(--panel2);margin-bottom:4px}
+.col-cab:hover{background:#26365A}
+.col-cab .q{font-size:13px;color:var(--muted)}
+.col-cab b{font-size:18px;line-height:1.2}
+.col-cab.feita{background:var(--green-soft)}.col-cab.agora{background:var(--blue-soft)}
+.ent{all:unset;box-sizing:border-box;cursor:pointer;display:block;font-size:15px;line-height:1.25;padding:8px 11px;border-radius:10px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line2)}
+.ent:hover{background:var(--panel2)}
+.ent.ia{border-left-color:var(--blue)}.ent.proj{border-left-color:var(--orange)}.ent.ok{border-left-color:var(--green)}
+.contas{display:flex;gap:26px}
+.contas div{display:flex;flex-direction:column}
+.contas b{font-size:38px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.contas span{font-size:14px;color:var(--muted);margin-top:4px}
+
+/* visuais específicos */
+.cmp{display:grid;grid-template-columns:200px 1fr;gap:12px 18px;align-items:center;font-size:19px}
+.cmp .tr{height:26px;border-radius:8px;background:var(--panel2);position:relative;overflow:hidden}
+.cmp .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:8px;width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.cmp .tr i.ant{background:var(--red)}
+.cmp .tr i.dep{background:var(--green)}
+.cmp .tr span{position:absolute;right:10px;top:2px;font-size:16px;font-weight:600}
+.on .tr i,.tr.on i{width:var(--w)}
+.riscado{display:flex;flex-direction:column;gap:10px}
+.riscado span{font-size:19px;color:var(--muted);text-decoration:line-through;text-decoration-color:var(--red);padding:8px 14px;background:rgba(255,255,255,.03);border-radius:10px}
+.raias{display:flex;flex-direction:column;gap:12px;width:400px}
+.raia{display:flex;flex-direction:column;gap:6px}
+.raia span{font-size:16px;color:var(--ink2)}
+.raia .tr{height:12px;border-radius:99px;background:var(--panel2);overflow:hidden}
+.raia .tr i{display:block;height:100%;width:0;border-radius:99px;background:var(--blue)}
+.raia.proj .tr i{background:var(--orange)}
+.raia.on .tr i{animation:encher 2.6s cubic-bezier(.3,.6,.2,1) forwards;animation-delay:calc(var(--i,0) * 160ms)}
+@keyframes encher{to{width:var(--w)}}
+.passos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.passos span{font-size:13px;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.14);animation:acende 4s infinite;animation-delay:calc(var(--i) * 1s)}
+@keyframes acende{0%,20%{background:rgba(255,255,255,.42)}30%,100%{background:rgba(255,255,255,.12)}}
+.semanas{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.sem{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:14px;background:var(--panel);border:1.5px solid var(--line)}
+.sem small{font-size:13px;color:var(--muted)}
+.sem b{font-size:18px;line-height:1.2}
+.sem.feita{background:var(--green-soft);border-color:rgba(60,196,138,.5)}
+.sem.agora{background:var(--blue-soft);border-color:var(--blue-line)}
+.dup{position:absolute;transition:transform .8s cubic-bezier(.5,0,.2,1),opacity .6s .3s}
+.junta .dup{transform:translate(var(--mx),var(--my)) scale(.7)!important;opacity:0!important}
+.traco{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1s ease}
+.on .traco,.traco.on{stroke-dashoffset:0}
+.barras{display:flex;align-items:flex-end;gap:12px;height:300px;padding:0 6px;border-bottom:2px solid var(--line)}
+.barras i{display:block;width:50px;border-radius:8px 8px 0 0;background:var(--line2);transform:scaleY(0);transform-origin:bottom;transition:transform .7s cubic-bezier(.2,.8,.2,1),background .6s;transition-delay:calc(var(--i) * 80ms),0s}
+.barras.on i{transform:none}
+.foco .barras i.top{background:var(--red)}
+.foco .barras i.med{background:var(--orange)}
+.troca{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.troca .de{font-size:48px;font-weight:700;transition:color .5s,opacity .5s}
+.troca .para{font-size:48px;font-weight:700;color:var(--green)}
+.troca .para.sobe{color:var(--orange)}
+.risca .de.r1,.risca2 .de.r2{color:var(--muted);text-decoration:line-through;opacity:.6}
+.matriz{display:grid;grid-template-columns:180px repeat(3,1fr);gap:8px;width:760px}
+.matriz .h{font-size:16px;color:var(--muted);padding:6px 4px;display:flex;align-items:center}
+.matriz .h.l{color:var(--ink);font-size:18px}
+.cel{border-radius:12px;padding:18px 8px;text-align:center;font-size:19px;font-weight:600;background:var(--panel);color:var(--muted);transition:background .5s,color .5s;transition-delay:calc(var(--i) * 90ms)}
+.pinta .cel.p1{background:var(--red);color:#fff}
+.pinta .cel.p2{background:var(--orange-soft);color:#FFC79C}
+.pinta .cel.p3{background:var(--panel2);color:var(--ink2)}
+.botao-rec{display:flex;align-items:center;gap:14px;padding:20px 26px;border-radius:18px;background:linear-gradient(135deg,var(--blue2),var(--blue));font-size:24px;font-weight:600;box-shadow:0 18px 50px -18px rgba(61,139,255,.8);flex:none}
+.rec{width:16px;height:16px;border-radius:99px;background:var(--red);animation:rec 1.2s ease-in-out infinite}
+@keyframes rec{50%{opacity:.35}}
+.pauta{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.pauta li{font-size:18px;line-height:1.35;color:var(--ink2)}
+.chave{width:88px;height:48px;border-radius:99px;background:var(--line);position:relative;flex:none;transition:background .4s}
+.chave i{position:absolute;left:5px;top:5px;width:38px;height:38px;border-radius:99px;background:#EEF2F9;transition:transform .4s cubic-bezier(.3,.8,.3,1)}
+.liga .chave{background:var(--blue)}
+.liga .chave i{transform:translateX(40px)}
+.cel-mock{width:270px;height:500px;border-radius:40px;border:9px solid #2B3A5E;background:#0E1628;box-sizing:border-box;padding:22px 16px 16px;display:flex;flex-direction:column;gap:9px;flex:none;box-shadow:0 30px 60px -25px rgba(0,0,0,.8)}
+.cel-mock .tt{font-size:19px;font-weight:600}
+.cel-mock .om{background:var(--panel);border-radius:12px;padding:9px 11px;font-size:14px;line-height:1.3;border-left:4px solid var(--blue)}
+.cel-mock .om small{display:block;color:var(--muted);font-size:12px}
+.cel-mock .om.feita{border-left-color:var(--green);opacity:.7}
+.cel-mock .acoes{margin-top:auto;display:flex;justify-content:center;gap:20px;align-items:center}
+.cel-mock .fab{width:62px;height:62px;border-radius:99px;background:var(--blue);display:grid;place-items:center;color:#fff}
+.cel-mock .fab svg{width:28px;height:28px}
+.cel-mock .fab2{width:46px;height:46px;border-radius:99px;background:var(--panel2);display:grid;place-items:center;color:var(--ink)}
+.cel-mock .fab2 svg{width:22px;height:22px}
+.trilha{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;padding-top:30px}
+.trilha::before{content:"";position:absolute;left:12%;right:12%;top:11px;height:4px;border-radius:2px;background:var(--line2);transform:scaleX(0);transform-origin:left;transition:transform 1.2s ease}
+.trilha.on::before{transform:none}
+.parada{display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center}
+.parada .bola{width:24px;height:24px;border-radius:99px;background:var(--blue);margin-top:-30px;box-shadow:0 0 0 6px rgba(61,139,255,.2)}
+.parada b{font-size:20px}
+.parada small{font-size:15px;color:var(--muted)}
+.maq g.pc{transition:transform 1.1s cubic-bezier(.5,0,.2,1)}
+.maq .cor{transition:fill .7s}
+.aberto .maq g.pc{transform:translate(var(--dx),var(--dy))}
+.aberto .maq .guia{opacity:1}
+.maq .guia{opacity:0;transition:opacity .6s .8s}
+.realce .maq .vermelho{fill:#F0544A}
+.realce .maq .laranja{fill:#F08A3C}
+.leg{display:flex;align-items:center;gap:12px;font-size:20px}
+.leg i{width:24px;height:24px;border-radius:7px;flex:none}
+.bloco3d{transition:fill .6s}
+.acende3d .bloco3d.alerta{fill:#F0544A}
+.acende3d .bloco3d.atencao{fill:#F08A3C}
+
+.bolha{max-width:86%;padding:8px 10px;border-radius:12px 12px 12px 4px;font-size:13px;line-height:1.3;background:var(--panel);align-self:flex-start}
+.bolha.eu{align-self:flex-end;background:#1F5F46;border-radius:12px 12px 4px 12px}
+.bolha small{display:block;color:#B9D9CB;font-size:11px;margin-top:2px}
+.mira{position:absolute;width:64px;height:64px;border-radius:99px;border:3px solid var(--chalk);box-shadow:0 0 0 8px rgba(245,210,91,.18);pointer-events:none;box-sizing:border-box}
+.ficha3d{position:absolute;left:300px;top:16px;width:410px;box-sizing:border-box;background:rgba(23,34,59,.96);border:1.5px solid var(--line2);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 60px -20px rgba(0,0,0,.85)}
+.ficha3d b{font-size:20px}
+.ficha3d svg{max-width:100%;height:auto}
+/* Celular em pé: sem palco escalado; cada tela vira uma coluna rolável */
+@media (max-width:760px){
+  .palco{left:0!important;top:0!important;right:0;bottom:0;width:auto!important;height:auto!important;transform:none!important;border-radius:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .cena{position:relative;inset:auto;display:none;padding:18px 16px 40px;gap:14px;transition:none}
+  .cena.ativa{display:flex}
+  .topo{flex-direction:column;align-items:flex-start;gap:10px}
+  .titulo{gap:12px}
+  .num{width:48px;height:48px;border-radius:14px;font-size:26px}
+  .olho{font-size:12px}
+  .cena h1{font-size:34px}
+  .cena h2{font-size:27px}
+  .sub{font-size:15px}
+  .giz{font-size:24px}
+  .estado{font-size:13px;padding:6px 12px}
+  .abas{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px}
+  .abas::-webkit-scrollbar{display:none}
+  .aba{flex:none;font-size:14px;padding:7px 12px}
+  .area{flex:none}
+  .ap{position:relative;inset:auto;gap:14px}
+  .ap-cab{flex-direction:column;gap:4px}
+  .ap-cab h3{font-size:22px}
+  .ap-cab p{font-size:15px}
+  .corpo{flex:none;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:12px!important}
+  .corpo>.linha{flex-direction:column;align-items:stretch;gap:12px!important}
+  .cresce{flex:none}
+  .seta{width:4px;height:26px;align-self:center}
+  .seta::after{right:auto;top:auto;left:-7px;bottom:-4px;border-width:12px 9px 0 9px;border-color:var(--line2) transparent transparent transparent}
+  .seta[data-s]{transform:scaleY(0);transform-origin:top}
+  .no{padding:12px 14px;border-radius:14px}
+  .no b{font-size:17px}
+  .no small{font-size:14px}
+  .saida{font-size:16px;padding:10px 12px;gap:10px}
+  .saida small{font-size:13px}
+  .ic{width:30px;height:30px;border-radius:9px}
+  .ic svg{width:17px;height:17px}
+  .chip{font-size:14px;padding:6px 10px}
+  .cartao{padding:16px;border-radius:16px;gap:10px}
+  .cartao h4{font-size:18px}
+  .cartao p{font-size:15px}
+  .cartao .linha{flex-wrap:wrap}
+  .pilula{font-size:13px}
+  .vg{grid-template-columns:1fr}
+  .vgc{min-height:0;padding:16px}
+  .vgc b{font-size:19px}
+  .vgc span{font-size:15px}
+  .vg.muitas{grid-template-columns:1fr}
+  .numerao b{font-size:60px}
+  .numerao span{font-size:15px}
+  .pronto{font-size:15px;align-items:flex-start}
+  .contas{flex-wrap:wrap;gap:18px}
+  .contas b{font-size:26px}
+  .colunas{grid-template-columns:1fr 1fr;flex:none}
+  .col-cab b{font-size:15px}
+  .ent{font-size:14px;padding:10px}
+  .semanas{grid-template-columns:1fr 1fr}
+  .raias{width:auto}
+  .cmp{grid-template-columns:1fr;font-size:15px;gap:6px}
+  .cmp .tr span{font-size:13px}
+  .riscado span{font-size:15px}
+  .matriz{width:100%;grid-template-columns:72px repeat(3,1fr);gap:5px}
+  .matriz .h{font-size:12px}
+  .matriz .h.l{font-size:13px}
+  .cel{font-size:13px;padding:10px 2px}
+  .barras{height:170px;gap:6px}
+  .barras i{width:auto;flex:1}
+  .troca .de,.troca .para{font-size:30px}
+  .botao-rec{font-size:18px;padding:14px 18px;align-self:center}
+  .pauta li{font-size:15px}
+  .cel-mock{align-self:center}
+  .trilha{gap:8px}
+  .parada b{font-size:14px}
+  .parada small{font-size:12px}
+  .leg{font-size:15px}
+  .corpo>svg,.cartao>svg{width:100%;height:auto}
+  #ab-ciclo svg,#o5-vinculo svg{display:none}
+  #o3-catalogo .corpo>div:first-child{height:300px}
+  #o5-vinculo .corpo>div:first-child{height:auto!important;display:flex;flex-direction:column;gap:10px}
+  #o5-vinculo .corpo>div:first-child>*{position:static!important;width:auto!important;text-align:left!important}
+  #o5-indicadores .cresce{grid-template-columns:1fr 1fr!important}
+  #o3-dia .cartao .linha{flex-wrap:nowrap}
+  #o3-dia .cartao .linha>span{width:64px;flex:none;font-size:13px!important}
+  #o3-dia .cartao .linha div div{font-size:11px!important}
+  #o3-whats .linha,#o2-visual .linha,.ap>.linha{flex-direction:column;align-items:stretch}
+  .mapa3d{height:auto!important}
+  .mapa3d>svg{width:100%;height:auto}
+  .ficha3d{position:relative;left:auto;top:auto;width:auto;margin-top:10px}
+  .mira{display:none}
+  .barra{gap:8px;padding:8px 10px max(10px,env(safe-area-inset-bottom,0px))}
+  .onde{display:none}
+  .bt{height:40px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+</style>
+
+<div class="app">
+<div class="tela" id="tela">
+<div class="palco" id="palco" role="region" aria-label="Apresentação">
+
+<!-- ===================== ABERTURA ===================== -->
+<section class="cena" id="abertura" data-titulo="Como vamos trabalhar">
+  <div class="topo">
+    <div>
+      <p class="olho">Orion · Módulo Manutenção · 18/11/2026 · atualizado em 14/12/2026 · atualizado em 14/12/2026</p>
+      <h1>Manutenção com IA</h1>
+      <p class="sub">Seis ondas, uma entrega por sexta. A onda 1 está feita, a onda 2 está em validação e as ondas 3 a 6 ganham data nova nas segundas de planejamento. Planeja a onda, a esteira desenvolve, o Vitor confere e entrega o que ficou pronto.</p>
+    </div>
+  </div>
+  <div class="abas"></div>
+  <div class="area">
+    <div class="ap" id="ab-ritmo" data-aba="O ritmo" data-resumo="Uma onda por semana">
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:34px">
+        <div class="linha" style="justify-content:center">
+          <div class="no" data-s="0" style="width:250px"><b>Segunda</b><small>planeja a onda com o Gabriel</small></div>
+          <div class="seta" data-s="1"></div>
+          <div class="no ia pulsa" data-s="1" style="width:280px"><b>Esteira desenvolve</b><small>várias entregas em paralelo</small></div>
+          <div class="seta" data-s="2"></div>
+          <div class="no" data-s="2" style="width:250px"><b>Vitor confere</b><small>teste e validação humana</small></div>
+          <div class="seta" data-s="3"></div>
+          <div class="no ok" data-s="3" style="width:250px"><b>Sexta entrega</b><small>publica o que ficou pronto</small></div>
+        </div>
+        <p class="giz" data-s="4" style="text-align:center">O que não couber na semana volta para o planejamento da próxima onda.</p>
+        <div class="semanas" data-s="5">
+          <div class="sem feita"><small>Onda 1 · feita</small><b>Base otimizada</b></div>
+          <div class="sem agora"><small>Onda 2 · em validação</small><b>Estrutura e regras</b></div>
+          <div class="sem"><small>Onda 3 · data a marcar</small><b>Mecânico e serviços</b></div>
+          <div class="sem"><small>Onda 4 · data a marcar</small><b>Operação amarrada</b></div>
+          <div class="sem"><small>Onda 5 · data a marcar</small><b>Produção e plano</b></div>
+          <div class="sem"><small>Onda 6 · data a marcar</small><b>Visão 3D</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="ab-rotina" data-aba="Rotina semanal" data-resumo="Assiste a aula, testa, conversa com o Vitor">
+      <div class="ap-cab"><h3>A rotina de cada semana com a equipe</h3><p>Toda entrega chega com aula. Ninguém perde tempo com explicação: a reunião é para melhorar.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:24px">
+        <div class="linha">
+          <div class="no ok cresce" data-s="0"><b>Entrega chega</b><small>com tour guiado e vídeo-aula</small></div>
+          <div class="seta" data-s="1"></div>
+          <div class="no cresce" data-s="1"><b>Equipe assiste</b><small>no seu ritmo: passo a passo, com voz ou escrito</small></div>
+          <div class="seta" data-s="2"></div>
+          <div class="no proj cresce" data-s="2"><b>Reunião com o Vitor</b><small>sexta: o que não ficou bom e ideias novas</small></div>
+          <div class="seta" data-s="3"></div>
+          <div class="no ia pulsa cresce" data-s="3"><b>Vira melhoria</b><small>a reunião é gravada e já entra na esteira</small></div>
+        </div>
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="cartao cresce" data-s="4"><span class="ic" data-ic="relogio"></span><h4>Uma hora por dia de aula</h4><p>Tem muita função pronta que ninguém descobre sozinho. Uma pessoa da equipe cuida para a rotina acontecer.</p></div>
+          <div class="cartao cresce" data-s="5"><span class="ic" data-ic="chat"></span><h4>Ideia a qualquer hora</h4><p>Mandou um áudio ou uma lista no WhatsApp, entra na apresentação. Disponibilidade da usina e horas-homem entraram assim.</p></div>
+          <div class="cartao cresce" data-s="6"><span class="ic" data-ic="gente"></span><h4>Um dev por departamento</h4><p>O Vitor fica com a manutenção. Comercial e financeiro terão o seu, com a mesma rotina.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="ab-esteira" data-aba="A esteira" data-resumo="Várias frentes ao mesmo tempo">
+      <div class="corpo" style="justify-content:center">
+        <div class="no" data-s="0" style="width:190px"><b>Vitor</b><small>define e confere</small></div>
+        <div class="seta" data-s="0"></div>
+        <div class="no ia pulsa" data-s="0" style="width:260px"><b>Esteira de agentes</b><div class="passos"><span style="--i:0">planejar</span><span style="--i:1">auditar</span><span style="--i:2">executar</span><span style="--i:3">revisar</span></div></div>
+        <div class="seta" data-s="1"></div>
+        <div class="raias">
+          <div class="raia" data-s="1" style="--i:0;--w:82%"><span>App do mecânico</span><div class="tr"><i></i></div></div>
+          <div class="raia" data-s="1" style="--i:1;--w:64%"><span>Catálogo de serviços</span><div class="tr"><i></i></div></div>
+          <div class="raia" data-s="1" style="--i:2;--w:71%"><span>Validador de O.M</span><div class="tr"><i></i></div></div>
+          <div class="raia proj" data-s="1" style="--i:3;--w:48%"><span>Organizar o dia</span><div class="tr"><i></i></div></div>
+          <div class="raia" data-s="1" style="--i:4;--w:90%"><span>Tempo real dos serviços</span><div class="tr"><i></i></div></div>
+          <div class="raia" data-s="1" style="--i:5;--w:55%"><span>Ori no WhatsApp</span><div class="tr"><i></i></div></div>
+        </div>
+        <div class="seta" data-s="2"></div>
+        <div class="no" data-s="2" style="width:170px"><b>Validação humana</b></div>
+        <div class="seta" data-s="2"></div>
+        <div class="no ok" data-s="2" style="width:150px"><b>Sexta</b><small>em produção</small></div>
+      </div>
+      <p class="giz" data-s="3">Só espera quando uma regra depende da outra.</p>
+      <div class="rodape" data-s="4"><span class="pilula ok">A esteira evolui junto: vira uma skill com agentes para cada dev usar</span><span class="pilula">A cada onda, bem mais madura</span></div>
+    </div>
+    <div class="ap" id="ab-ideia" data-aba="Da ideia ao plano" data-resumo="Tudo começa numa frase">
+      <div class="ap-cab"><h3>Da ideia ao plano</h3><p>Ninguém precisa chegar com protótipo pronto. Uma frase basta para começar.</p></div>
+      <div class="corpo" style="gap:30px;align-items:stretch">
+        <div class="coluna" style="width:640px;justify-content:center;gap:16px">
+          <div class="linha">
+            <div class="no cresce" data-s="0"><b>Uma ideia</b><small>“preciso que isso funcione assim”</small></div>
+            <div class="seta" data-s="1"></div>
+            <div class="no ia pulsa cresce" data-s="1"><b>A esteira organiza</b><small>sai com uns 10 planos possíveis</small></div>
+            <div class="seta" data-s="2"></div>
+            <div class="no ok cresce" data-s="2"><b>Plano exato</b><small>até o visual e o protótipo</small></div>
+          </div>
+          <div class="cartao ci" data-s="3">
+            <span class="ex" style="font-style:normal">Exemplo real · plano 106, a IA da manutenção</span>
+            <div class="chips"><span class="chip ia">MCP</span><span class="chip ia">Estrutura da IA</span><span class="chip ia">Ligação com a manutenção</span><span class="chip ia">Visual</span><span class="chip ia">Ajuste ao protótipo</span><span class="chip">…</span></div>
+            <p>Uma ideia virou sete planos, e cada um rodou na esteira.</p>
+          </div>
+        </div>
+        <div class="coluna cresce" style="justify-content:center">
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="relogio"></span><span>Programar é só 20 a 30% do tempo<small>o resto é planejar, auditar e homologar</small></span></div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic vd" data-ic="ok"></span><span>Chega praticamente pronto<small>o plano sai quase 100%; sobra ajuste e melhoria</small></span></div>
+          <div class="saida" data-s="6" data-a="esq"><span class="ic la" data-ic="chave"></span><span>Níveis de autonomia<small>o app novo, feito do zero, pode rodar 100% sozinho e ser validado no fim</small></span></div>
+          <p class="giz" data-s="7">O projeto agora nasce do dev, discutido com todo mundo.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="ab-varias" data-aba="Várias esteiras" data-resumo="Muitos times de agentes ao mesmo tempo">
+      <div class="ap-cab"><h3>Várias esteiras ao mesmo tempo</h3><p>Não é mais um desenvolvedor: são vários times de agentes, e um gestor que coordena todos.</p></div>
+      <div class="corpo" style="gap:26px;justify-content:center">
+        <div class="no" data-s="0" style="width:220px"><b>Muitos planos</b><small>quanto mais planos, melhor ele ordena</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no ia pulsa" data-s="1" style="width:250px"><span class="ic" style="background:rgba(255,255,255,.18);color:#fff" data-ic="gente"></span><b>Gestor de esteiras</b><small>sabe o que corre junto e o que espera</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="raias" style="width:430px">
+          <div class="raia" data-s="2" style="--i:0;--w:78%"><span>Pré-ordem nova · rodando</span><div class="tr"><i></i></div></div>
+          <div class="raia proj" data-s="2" style="--i:1;--w:12%"><span>Operação × manutenção · espera a pré-ordem</span><div class="tr"><i></i></div></div>
+          <div class="raia" data-s="2" style="--i:2;--w:60%"><span>App do mecânico · autônoma</span><div class="tr"><i></i></div></div>
+          <div class="raia" data-s="2" style="--i:3;--w:66%"><span>Comercial · em paralelo</span><div class="tr"><i></i></div></div>
+          <div class="raia" data-s="2" style="--i:4;--w:40%"><span>Vídeo-aulas · em paralelo</span><div class="tr"><i></i></div></div>
+        </div>
+        <div class="seta" data-s="3"></div>
+        <div class="no ok" data-s="3" style="width:210px"><span class="ic vd" data-ic="olho"></span><b>Painel</b><small>acompanha todas as esteiras</small></div>
+      </div>
+      <p class="giz" data-s="4">Planejar enquanto executa: um plano roda enquanto o próximo é refinado.</p>
+      <div class="rodape" data-s="5"><span class="pilula dep">Só espera quando depende: a ligação operação × manutenção usa a pré-ordem nova</span><span class="pilula">Nosso trabalho vira planejar e tirar dúvidas</span><span class="pilula ok">O Vitor cria o painel e centraliza as ideias</span></div>
+    </div>
+    <div class="ap" id="ab-duvidas" data-aba="As dúvidas" data-resumo="Só chega na pessoa o que precisa dela">
+      <div class="ap-cab"><h3>Quem responde as dúvidas da esteira</h3><p>Cada nível tenta resolver antes de subir. Quando chega na pessoa, chega com proposta.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:26px">
+        <div class="linha">
+          <div class="no cresce" data-s="0"><b>Executor</b><small>tem uma dúvida</small></div>
+          <div class="seta" data-s="1"></div>
+          <div class="no cresce" data-s="1"><b>Planejador</b><small>se está no plano, já responde</small></div>
+          <div class="seta" data-s="2"></div>
+          <div class="no ia cresce" data-s="2"><b>Gestor da esteira</b><small>se é técnico e claro, responde</small></div>
+          <div class="seta" data-s="3"></div>
+          <div class="no ok cresce" data-s="3"><b>Vitor</b><small>recebe com a proposta do gestor</small></div>
+        </div>
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="saida cresce" data-s="4"><span class="ic la" data-ic="chat"></span><span>Pergunta com contexto<small>nada de “regra RC33 da esteira 137” numa linha só</small></span></div>
+          <div class="saida cresce" data-s="5"><span class="ic" data-ic="cadeado"></span><span>Aprende as permissões<small>registra para não parar às 2h da manhã esperando um clique</small></span></div>
+          <div class="saida cresce" data-s="6"><span class="ic vd" data-ic="pulso"></span><span>20 a 30% menos consumo<small>o agente que terminou pede para compactar a memória</small></span></div>
+        </div>
+        <p class="giz" data-s="7">Quem atrasa a IA somos nós: ela só deve parar no que é importante.</p>
+      </div>
+    </div>
+    <div class="ap" id="ab-ciclo" data-aba="Aonde chegamos" data-resumo="O ciclo completo em 19/12">
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:0">
+        <div class="no ia" data-s="4" style="flex-direction:row;align-items:center;gap:14px;margin-bottom:26px"><span class="ic" style="background:rgba(255,255,255,.18);color:#fff" data-ic="busca"></span><b style="font-size:20px">Analista, Planejador e Pesquisadores olham o histórico e o mercado e mandam propostas para a pauta</b></div>
+        <div class="linha">
+          <div class="no" data-s="0" style="width:300px"><b>App e WhatsApp da Ori</b><small>foto, áudio, qualquer informação</small></div>
+          <div class="seta" data-s="1"></div>
+          <div class="no ia" data-s="1" style="width:300px"><b>Validador IA</b><small>na hora que sincroniza</small></div>
+          <div class="seta" data-s="2"></div>
+          <div class="no proj" data-s="2" style="width:300px"><b>Reunião diária</b><small>pauta pronta, decisões gravadas</small></div>
+          <div class="seta" data-s="3"></div>
+          <div class="no ok" data-s="3" style="width:300px"><b>Dia replanejado</b><small>o app já mostra</small></div>
+        </div>
+        <svg width="1476" height="96" viewBox="0 0 1476 96" data-s="3" aria-hidden="true" style="transform:none">
+          <path class="traco" pathLength="1" d="M1326 4 C1326 110, 150 110, 150 12" fill="none" stroke="#53648C" stroke-width="4"/>
+          <polygon points="138,26 150,4 162,26" fill="#53648C"/>
+          <circle r="9" fill="#F5D25B"><animateMotion dur="3s" repeatCount="indefinite" path="M1326 4 C1326 110, 150 110, 150 12"/></circle>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== PAINEL ===================== -->
+<section class="cena" id="painel" data-titulo="Painel de entregas">
+  <div class="topo">
+    <div><p class="olho">Tudo numa tela</p><h2>Painel de entregas</h2><p class="sub">Clique numa onda ou numa entrega para abrir.</p></div>
+    <div class="contas" id="contas"></div>
+  </div>
+  <div class="colunas" id="colunas"></div>
+  <div class="rodape"><span class="pilula ok">Verde: feito</span><span class="pilula" style="background:var(--blue-soft);color:#A9CBFF">Azul: rotina de IA</span><span class="pilula dep">Laranja: projeto de tela ou integração</span><span class="ex">As datas das ondas 3 a 6 são marcadas de novo nas segundas de planejamento com o Gabriel.</span></div>
+</section>
+
+<!-- ===================== ONDA 1 ===================== -->
+<section class="cena onda" id="onda1" data-titulo="Onda 1" data-nome="Base otimizada" data-quando="Feita · sobe agora" data-estado="feita" data-pronto="Já está pronto. Sobe para produção e o PCM é treinado nas regras de data.">
+  <div class="topo">
+    <div class="titulo"><span class="num feita">1</span><div><p class="olho">Onda 1 · feita</p><h2>Base otimizada</h2><p class="sub">A casa arrumada: mais rápida, mais segura, mais limpa, e o primeiro Ori.</p></div></div>
+    <span class="estado feita">Sobe agora</span>
+  </div>
+  <div class="abas"></div>
+  <div class="area">
+    <div class="ap" id="o1-desempenho" data-aba="Desempenho" data-tipo="ok" data-resumo="Telas até 10× mais rápidas">
+      <div class="ap-cab"><h3>Telas até 10× mais rápidas</h3><p>Recorrências, Kanban, listagens e exportação.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:26px">
+        <div class="cmp" data-s="0"><span>Calendário</span><div class="coluna" style="gap:6px"><div class="tr"><i class="ant" style="--w:66%"></i><span>20 s</span></div><div class="tr"><i class="dep" style="--w:15%"></i><span>4–5 s</span></div></div></div>
+        <div class="cmp" data-s="1"><span>Consulta da semana</span><div class="coluna" style="gap:6px"><div class="tr"><i class="ant" style="--w:58%"></i><span>15–20 s</span></div><div class="tr"><i class="dep" style="--w:16%"></i><span>5 s</span></div></div></div>
+        <div class="cmp" data-s="2"><span>Consulta do mês</span><div class="coluna" style="gap:6px"><div class="tr"><i class="ant" style="--w:100%"></i><span>mais de 30 s</span></div><div class="tr"><i class="dep" style="--w:13%"></i><span>4 s</span></div></div></div>
+        <div class="rodape" data-s="3"><span class="pilula" style="background:var(--red-soft);color:#FFB3AD">Antes</span><span class="pilula ok">Depois</span><span class="ex">Medido pelo Vitor em ambiente de teste</span></div>
+      </div>
+    </div>
+    <div class="ap" id="o1-datas" data-aba="Datas e reprogramação" data-tipo="ok" data-resumo="Data-alvo fixa, motivo obrigatório, contador e histórico">
+      <div class="ap-cab"><h3>Datas e reprogramação</h3><p>Dá para saber quantas vezes uma O.M foi empurrada, e por quê.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="cartao" data-s="0" data-a="pop" style="width:440px">
+          <span class="ex" style="font-style:normal">O.M 122705 · Transportador TC-05</span>
+          <div class="linha" style="justify-content:space-between"><span style="font-size:18px">Data-alvo</span><b style="font-size:20px">10/11</b></div>
+          <div class="linha" style="justify-content:space-between"><span style="font-size:18px">Reprogramada para</span><b style="font-size:20px;color:var(--orange)">24/11</b></div>
+          <span class="pilula dep" style="align-self:flex-start">Reprogramada 3×</span>
+          <span class="ex">Exemplo</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic vd" data-ic="alvo"></span>Data-alvo nunca muda</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic la" data-ic="chat"></span>Reprogramar pede motivo</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="pulso"></span>Contador de reprogramações no Kanban</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="relogio"></span>Histórico: quem mudou, quando, de quê para quê</div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o1-preventivas" data-aba="Preventivas e planos críticos" data-tipo="ok" data-resumo="Não cumprida com sucessora; PMP bloqueia o ciclo">
+      <div class="ap-cab"><h3>Preventivas e planos críticos</h3><p>Nada some do histórico, e plano crítico não pula etapa.</p></div>
+      <div class="corpo" style="gap:24px">
+        <div class="no gr" data-s="0" style="width:260px;border-style:dashed"><b>Preventiva 500 h</b><small>não foi feita</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no proj" data-s="1" style="width:260px"><b>“Não cumprida”</b><small>em vez de cancelada</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="no ok" data-s="2" style="width:280px"><b>Sucessora</b><small>herda os serviços extras</small></div>
+        <div class="coluna cresce" style="margin-left:20px">
+          <div class="saida" data-s="3" data-a="esq"><span class="ic vm" data-ic="cadeado"></span>PMP: a pendência bloqueia o ciclo seguinte</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="elo"></span>O.M que acompanham outra na reprogramação</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic la" data-ic="relogio"></span>Prazo por criticidade e não aderência também na corretiva</div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o1-regras" data-aba="Regras e segurança" data-tipo="ok" data-resumo="Regras no servidor; login e empresa em toda rota">
+      <div class="ap-cab"><h3>Regras no servidor e segurança</h3><p>A regra vale igual no app, na tela e na IA.</p></div>
+      <div class="corpo" style="gap:30px">
+        <div class="coluna" style="width:300px">
+          <div class="no" data-s="0"><b>App</b></div><div class="no" data-s="0"><b>Telas</b></div><div class="no ia" data-s="0"><b>Ori</b></div>
+        </div>
+        <div class="seta" data-s="1"></div>
+        <div class="no proj" data-s="1" data-a="pop" style="width:330px;padding:30px"><span class="ic la" data-ic="escudo"></span><b>Servidor</b><small>uma regra só, conferida aqui</small></div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="cadeado"></span>Toda rota exige login</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic vd" data-ic="gente"></span>Cada empresa só vê o que é dela</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic vd" data-ic="ok"></span>O app não sobrescreve nem apaga dados da O.M</div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o1-limpeza" data-aba="Limpeza do legado" data-tipo="ok" data-resumo="Telas, relatórios e código que sujavam saíram">
+      <div class="ap-cab"><h3>Limpeza do legado</h3><p>Menos coisa velha no menu e no código, menos erro e menos conflito.</p></div>
+      <div class="corpo" style="gap:50px">
+        <div class="riscado" style="width:560px">
+          <span data-s="0">Power BIs antigos da manutenção</span>
+          <span data-s="1">Relatórios de manutenção repetidos</span>
+          <span data-s="2">Plano antigo de recorrência</span>
+          <span data-s="3">Rotas, entidades e tabelas sem uso</span>
+          <span data-s="4">Back-end provisório do app</span>
+          <span data-s="5">Cadastros pequenos que viram campos</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="no ok" data-s="6" data-a="pop"><b>Fica um menu enxuto</b><small>Validação PCM como único relatório de validação</small></div>
+          <div class="saida" data-s="7" data-a="esq"><span class="ic vd" data-ic="lista"></span>Entre 25% e 30% do código da manutenção já saiu</div>
+          <div class="saida" data-s="8" data-a="esq"><span class="ic la" data-ic="busca"></span>O que parece sem uso passa por análise mais funda antes de apagar</div>
+          <p class="giz" data-s="9">Base limpa para a IA mexer sem errar.</p>
+          <span class="ex" data-s="9">Alguns BIs ainda são usados pela Britago: conferir antes de apagar tabela.</span>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o1-validacao" data-aba="Validação PCM" data-tipo="ok" data-resumo="Ver por O.M ou por relato, uma linha por relato">
+      <div class="ap-cab"><h3>Validação PCM por relato</h3><p>Validar sem abrir cada manutenção.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="cartao" data-s="0" style="width:640px;gap:8px">
+          <div class="linha" style="gap:8px"><span class="chip">Por O.M</span><span class="chip ok">Por relato</span><span class="chip">Esconder o que está ok</span></div>
+          <div class="saida" style="font-size:17px"><span class="ic vd" data-ic="ok"></span>Mancal do AV01 · relato completo, com foto</div>
+          <div class="saida" style="font-size:17px"><span class="ic la" data-ic="alerta"></span>Correia TC-03 · relato curto, sem tempo</div>
+          <div class="saida" style="font-size:17px"><span class="ic vd" data-ic="ok"></span>Peneira PV-02 · relato completo</div>
+          <span class="ex">Linhas de exemplo</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic" data-ic="lista"></span>Uma linha por relato, não por O.M</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="olho"></span>Esconde o que já está adequado</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="estrela"></span>Novo padrão visual</div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o1-ori" data-aba="Ori · primeira parte" data-tipo="ia" data-resumo="Painel de IA na manutenção, com MCPs">
+      <div class="ap-cab"><h3>Ori · primeira parte</h3><p>A IA já mora dentro da manutenção.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="no ia pulsa" data-s="0" data-a="pop" style="width:360px;padding:34px"><span class="ic" style="background:rgba(255,255,255,.18);color:#fff" data-ic="brilho"></span><b style="font-size:30px">Ori</b><small>painel de IA na manutenção</small></div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic" data-ic="elo"></span>MCPs ligados ao Orion: a IA consulta e mexe</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="ok"></span>Ela sugere, a pessoa aprova</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="relogio"></span>Tudo que a IA faz fica registrado</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic la" data-ic="gente"></span>Primeiro acesso: só o PCM</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic vd" data-ic="chat"></span><span>Já abre pré-ordem conversando e consulta paradas<small>ambiente de teste na próxima quarta; produção a partir de sexta, se aprovado</small></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ONDA 2 ===================== -->
+<section class="cena onda" id="onda2" data-titulo="Onda 2" data-nome="Estrutura e regras" data-quando="Em validação" data-estado="agora" data-pronto="Prioridade calculada pela situação e pela criticidade, pré-ordem com prazo, painel de pré-ordens limpo, alertas da IA na plataforma, auditoria de quem fez o quê e as regras de negócio decididas.">
+  <div class="topo">
+    <div class="titulo"><span class="num agora">2</span><div><p class="olho">Onda 2 · em validação</p><h2>Estrutura e regras</h2><p class="sub">O que o Vitor está fazendo agora: a pré-ordem nova com prazo, a limpeza do painel, os alertas, a auditoria e a base para as próximas ondas.</p></div></div>
+    <span class="estado agora">Em andamento</span>
+  </div>
+  <div class="abas"></div>
+  <div class="area">
+    <div class="ap" id="o2-preordem" data-aba="Pré-ordem com prazo" data-tipo="ia" data-resumo="Prazo de análise pela criticidade; nenhuma fica esquecida">
+      <div class="ap-cab"><h3>Pré-ordem com prazo pela criticidade</h3><p>Chegou do app do mecânico ou da operação, já nasce com o prazo que o PCM tem para analisar.</p></div>
+      <div class="corpo" style="gap:24px">
+        <div class="coluna" style="width:380px">
+          <div class="saida" data-s="0" style="background:var(--red-soft);border-color:rgba(240,84,74,.5)"><span class="ic vm" data-ic="alerta"></span><span>Planta parada<small>trava o PCM até validar</small></span></div>
+          <div class="saida" data-s="0" style="background:var(--orange-soft);border-color:var(--orange-line)"><span class="ic la" data-ic="relogio"></span><span>Pode parar a qualquer hora<small>ex.: 2 h, alerta a cada 15 min</small></span></div>
+          <div class="saida" data-s="0"><span class="ic" data-ic="calendario"></span><span>Planejada, não crítica<small>ex.: validar em até 24 h</small></span></div>
+          <span class="ex" data-s="0">Prazos de exemplo; os níveis saem da criticidade do equipamento</span>
+        </div>
+        <div class="seta" data-s="1"></div>
+        <div class="no ia pulsa" data-s="1" style="width:250px"><b>A IA acompanha</b><small>perto do prazo alerta o PCM; sem resposta, sobe para o gestor</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vm" data-ic="lista"></span><span>Cancela com motivo<small>a IA mostra se já existe uma O.M parecida</small></span></div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="calendario"></span><span>Valida e marca a data<small>ex.: reunião de quinta; passou da data, volta a pendente</small></span></div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic vd" data-ic="chave"></span><span>Vira O.M<small>corretiva urgente cai direto para execução</small></span></div>
+          <p class="giz" data-s="5">Não espera a reunião semanal para ser vista.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o2-prioridade" data-aba="Prioridade calculada" data-tipo="ia" data-resumo="O mecânico diz a situação; o sistema calcula a prioridade" data-classes="pinta@1">
+      <div class="ap-cab"><h3>Prioridade calculada, não escolhida</h3><p>O mecânico não escolhe mais a prioridade. Ele diz a situação do equipamento, e o sistema cruza com a criticidade.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="coluna" style="width:720px;gap:12px">
+          <div class="matriz" data-s="0" style="width:720px">
+            <div class="h"></div><div class="h">Está parado</div><div class="h">Pode parar a qualquer hora</div><div class="h">Não vai parar</div>
+            <div class="h l">Equipamento A</div><div class="cel p1" style="--i:0">Emergência</div><div class="cel p2" style="--i:1">Alta</div><div class="cel p3" style="--i:2">Planejada</div>
+            <div class="h l">Equipamento B</div><div class="cel p2" style="--i:3">Alta</div><div class="cel p2" style="--i:4">Alta</div><div class="cel p3" style="--i:5">Planejada</div>
+            <div class="h l">Equipamento C</div><div class="cel p2" style="--i:6">Alta</div><div class="cel p3" style="--i:7">Média</div><div class="cel p3" style="--i:8">Planejada</div>
+          </div>
+          <span class="ex" data-s="0">Exemplo: a matriz e os prazos ainda serão fechados com a equipe. A criticidade dos equipamentos já está sendo levantada, numa classificação simples em Excel para importar. Hoje a criticidade fica na O.M, não no serviço.</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="2" data-a="esq" style="background:var(--red-soft);border-color:rgba(240,84,74,.5)"><span class="ic vm" data-ic="alerta"></span><span>Emergência: o PCM responde na hora<small>o alerta aparece na frente do que ele estiver fazendo</small></span></div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="relogio"></span><span>C parado é alta, não emergência<small>resolve logo, mas ninguém larga outro serviço</small></span></div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="gente"></span><span>Sem resposta, o alerta sobe<small>de uma pessoa para a próxima, até alguém agir; o grave vai ao supervisor</small></span></div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic vd" data-ic="chat"></span>“Ori, quais pré-ordens estão atrasadas?”</div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o2-quem" data-aba="Quem abre e quem promove" data-tipo="proj" data-resumo="Plantonista abre direto; promover pede permissão">
+      <div class="ap-cab"><h3>Quem abre e quem promove</h3><p>Emergência já em atendimento é uma coisa. Pedido que ainda ninguém pegou é outra.</p></div>
+      <div class="corpo" style="gap:30px;align-items:stretch">
+        <div class="cartao az cresce" data-s="0" style="justify-content:center">
+          <h4>Emergência já em atendimento</h4>
+          <p>O plantonista que começa uma corretiva com a planta parada abre a O.M direto. Os mecânicos já se organizam sozinhos hoje, e isso continua.</p>
+          <div class="saida" style="font-size:17px"><span class="ic la" data-ic="caixa"></span><span>Se não abriu no começo, abre na hora de retirar a peça<small>peça só sai do almoxarifado com O.M</small></span></div>
+        </div>
+        <div class="cartao cresce" data-s="1" style="justify-content:center">
+          <h4>Pedido ainda sem execução</h4>
+          <p>A solicitação de parada aberta pela operação vira pré-ordem e segue para o supervisor.</p>
+          <div class="saida" style="font-size:17px"><span class="ic" data-ic="relogio"></span><span>Toda pré-ordem tem prazo<small>o prazo do PCM é configurado por atividade do equipamento</small></span></div>
+          <div class="saida" style="font-size:17px"><span class="ic vd" data-ic="cadeado"></span><span>Promover a O.M pede permissão específica<small>quem vai ter essa permissão ainda será definido</small></span></div>
+        </div>
+      </div>
+      <div class="rodape" data-s="2"><span class="pilula dep">A definir: a cadeia de atendimento da emergência</span><span class="pilula">Perguntar aos envolvidos quais peças e ferramentas indicar antes</span></div>
+    </div>
+    <div class="ap" id="o2-limpeza" data-aba="Painel de pré-ordens limpo" data-tipo="proj" data-resumo="Limpar o que ficou para trás, inclusive de 2025">
+      <div class="ap-cab"><h3>Painel de pré-ordens sempre limpo</h3><p>Pré-requisito para a pré-ordem nova funcionar bem.</p></div>
+      <div class="corpo" style="gap:50px">
+        <div class="riscado" style="width:560px">
+          <span data-s="0">Pré-ordens de 2025 ainda pendentes</span>
+          <span data-s="1">Pré-ordens que já viraram outra O.M</span>
+          <span data-s="2">Pedidos que ninguém analisou nem reprogramou</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="no ok" data-s="3" data-a="pop"><b>Nada parado no painel</b><small>toda pré-ordem tem dono, prazo e próximo passo</small></div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="relogio"></span>Ficou parada? A IA volta a cobrar</div>
+          <p class="giz" data-s="5">Painel vazio é sinal de que está funcionando.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o2-visual" data-aba="Telas mais simples" data-tipo="proj" data-resumo="Mapa de uso de cada tela e agentes propondo o jeito mais prático">
+      <div class="ap-cab"><h3>Telas mais simples e práticas</h3><p>Simplificar e organizar o que está na tela, em todas as ondas.</p></div>
+      <div class="corpo" style="gap:36px;align-items:stretch">
+        <div class="coluna" style="width:520px;justify-content:center">
+          <div class="saida" data-s="0" data-a="esq"><span class="ic vm" data-ic="olho"></span>Funções escondidas e pouco práticas</div>
+          <div class="saida" data-s="0" data-a="esq"><span class="ic vm" data-ic="lista"></span>Modais cheios</div>
+          <div class="saida" data-s="0" data-a="esq"><span class="ic vm" data-ic="clique"></span>Falta lugar para os botões</div>
+          <div class="cartao ci" data-s="1"><span class="ex" style="font-style:normal">Exemplo de hoje</span><p>Organizar o horário dos mecânicos só aparece clicando no nome, na linha do tempo. A função é boa, mas quase ninguém acha.</p></div>
+        </div>
+        <div class="coluna cresce" style="justify-content:center;gap:22px">
+          <div class="linha">
+            <div class="no cresce" data-s="2"><span class="ic" data-ic="busca"></span><b>Mapa de calor da tela</b><small>o que ninguém clica vai para mais perto</small></div>
+            <div class="seta" data-s="3"></div>
+            <div class="no ia pulsa cresce" data-s="3"><b>Agentes de tela</b><small>ideias no padrão de mercado e de uso</small></div>
+            <div class="seta" data-s="4"></div>
+            <div class="no ok cresce" data-s="4"><b>Como a tela deve ficar</b><small>proposta para aprovar</small></div>
+          </div>
+          <p class="giz" data-s="5">Vira uma skill: toda tela passa por esse mapa antes de mudar.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o2-regras" data-aba="Regras de negócio" data-tipo="proj" data-resumo="Decidir as regras que as próximas ondas usam">
+      <div class="ap-cab"><h3>Regras de negócio para decidir</h3><p>Tudo que as próximas ondas precisam já fechado.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="coluna cresce">
+          <div class="saida" data-s="0" data-a="esq"><span class="ic la" data-ic="relogio"></span><span>Prazo de resposta do PCM<small>criticidade do equipamento × estado da planta</small></span></div>
+          <div class="saida" data-s="1" data-a="esq"><span class="ic la" data-ic="chat"></span><span>Solicitação de serviço × O.M<small>quando o pedido vira ordem</small></span></div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic la" data-ic="lista"></span><span>Motivos de reprogramação<small>falta de peça, de gente, equipamento produzindo, clima, prioridade</small></span></div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="calendario"></span><span>Regras do plano<small>data de início travada depois de começar; fim encerra o plano</small></span></div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic la" data-ic="brilho"></span><span>O que a IA faz sozinha e o que pede aprovação</span></div>
+        </div>
+        <p class="giz" data-s="5" style="width:340px">Decidir junto com o Gabriel nesta semana.</p>
+      </div>
+    </div>
+    <div class="ap" id="o2-otimizacao" data-aba="Mais otimização" data-tipo="proj" data-resumo="Geração em massa visível e fila que não trava">
+      <div class="ap-cab"><h3>Mais otimização</h3><p>O que ainda trava ou demora.</p></div>
+      <div class="corpo" style="gap:22px;align-items:stretch">
+        
+        <div class="cartao cresce" data-s="1"><span class="ic" data-ic="pulso"></span><h4>Geração em massa visível</h4><p>Barra de andamento, o que gerou e o que falhou, e refazer só o que falhou.</p></div>
+        <div class="cartao cresce" data-s="2"><span class="ic" data-ic="relogio"></span><h4>Fila que não trava</h4><p>Pedido preso em “processando” é liberado por tempo.</p></div>
+        <div class="cartao cresce" data-s="3"><span class="ic" data-ic="calendario"></span><h4>Geração automática</h4><p>Uma geração por semana, e a rotina diária da meia-noite continua para o que surgir.</p></div>
+      </div>
+    </div>
+    <div class="ap" id="o2-correcoes" data-aba="Correções" data-tipo="proj" data-resumo="Bugs que distorcem os dados">
+      <div class="ap-cab"><h3>Correções pendentes</h3><p>Antes dos indicadores, os dados precisam estar certos.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="coluna cresce">
+          <div class="saida" data-s="0" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Serviço sumindo da O.M em validação</div>
+          <div class="saida" data-s="1" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Serviço avulso fora da soma de horas da O.M</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Troca de responsável em massa esquece quem é participante</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic la" data-ic="lista"></span><span>Relatório: ver cancelados por motivo junto com os outros<small>um filtro de status separado do motivo</small></span></div>
+        </div>
+        <p class="giz" data-s="3" style="width:360px">Dado errado vira indicador errado.</p>
+      </div>
+    </div>
+    <div class="ap" id="o2-avisos" data-aba="Avisos automáticos" data-tipo="ia" data-resumo="Começam na plataforma; depois chegam pelo WhatsApp">
+      <div class="ap-cab"><h3>Avisos automáticos</h3><p>Começam nesta onda na plataforma, como alerta da IA. Na sequência chegam também pelo WhatsApp.</p></div>
+      <div class="corpo" style="gap:30px">
+        <div class="coluna cresce">
+          <div class="saida" data-s="0" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Planta parou: PCM e supervisor na hora</div>
+          <div class="saida" data-s="1" data-a="esq"><span class="ic la" data-ic="chat"></span>Validador devolveu: o mecânico recebe a pergunta</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="caixa"></span>Peça chegou: o mecânico sabe onde retirar</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="relogio"></span>Pré-ordem sem resposta: alerta a cada 15 min e sobe para o gestor</div>
+        </div>
+        <div class="coluna" style="width:400px">
+          <div class="linha" data-s="4" style="gap:10px;flex-wrap:wrap"><span class="pilula ok">Agora: plataforma</span><span class="pilula">Depois: WhatsApp pela Meta</span></div>
+          <span class="ex" data-s="4">WhatsApp fica fora da primeira entrega; Igor e Leandro entram na integração com a Meta. Dá para programar resumos da operação.</span>
+          <p class="giz" data-s="5">Cada pessoa recebe o alerta que é dela: cobrar foto, peça chegou, pré-ordem sem resposta.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o2-base" data-aba="Base para as próximas ondas" data-tipo="ia" data-resumo="Estrutura para catálogo, solicitação, auditoria e foto do plano">
+      <div class="ap-cab"><h3>Base para as próximas ondas</h3><p>A estrutura que deixa o app, a IA e os indicadores andarem rápido.</p></div>
+      <div class="corpo" style="gap:16px;align-items:stretch">
+        <div class="cartao cresce" data-s="0"><span class="ic" data-ic="arvore"></span><h4>Árvore de serviços</h4><p>Equipamento › sistema › componente › serviço, com equipe e qualificações.</p></div>
+        <div class="cartao cresce" data-s="1"><span class="ic" data-ic="chat"></span><h4>Solicitação de serviço</h4><p>Registro próprio, antes de virar O.M.</p></div>
+        <div class="cartao cresce" data-s="2"><span class="ic" data-ic="foto"></span><h4>Foto do plano</h4><p>Guardar o plano no início de cada período para comparar com o feito.</p></div>
+        <div class="cartao cresce" data-s="3"><span class="ic" data-ic="busca"></span><h4>Auditoria de dados</h4><p>Consultas que apontam datas, medidores e solicitações inconsistentes. Toda alteração com o canal: tela, app ou IA.</p></div>
+        <div class="cartao cresce" data-s="4"><span class="ic" data-ic="mic"></span><h4>Cadastro conversando</h4><p>A Ori pergunta a placa e a tag e cadastra enquanto você fala. Mandou uma planilha, ela faz vários de uma vez.</p></div>
+      </div>
+    </div>
+    <div class="ap" id="o2-acessos" data-aba="Acessos" data-tipo="proj" data-resumo="Permissão por tela e por agente: só prepara a pauta ou executa">
+      <div class="ap-cab"><h3>Acessos das telas e dos agentes</h3><p>Na Liberação de Acesso: o que cada tela pode fazer e o que cada agente pode fazer.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="cartao" data-s="0" style="width:560px">
+          <span class="ex" style="font-style:normal">Liberação de Acesso · Manutenção</span>
+          <div class="chips"><span class="chip">Validar a O.M</span><span class="chip">Reprogramar</span><span class="chip">Gerar recorrências</span><span class="chip">Ver o painel do Ori</span><span class="chip">Aprovar sugestão da IA</span><span class="chip">Promover pré-ordem a O.M</span><span class="chip">Separar peças</span><span class="chip ia">Agente: preparar a pauta</span><span class="chip ia">Agente: executar em meu nome</span></div>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic" data-ic="cadeado"></span>O mapa de telas e permissões já existe</div>
+          <div class="cartao ci" data-s="2"><h4>Agente só prepara</h4><p>Monta propostas e pautas para a reunião. A decisão é das pessoas.</p></div>
+          <div class="cartao az" data-s="3"><h4>Agente executa em nome de alguém</h4><p>Só com a permissão daquela pessoa, e fica registrado quem autorizou.</p></div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="brilho"></span><span>Cada pessoa configura a sua IA<small>ex.: reposição de estoque automática, só dentro dos critérios que ela definiu</small></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o2-auditoria" data-aba="Auditoria" data-tipo="proj" data-resumo="Quem fez, quando e em nome de quem, inclusive a IA">
+      <div class="ap-cab"><h3>Auditoria: quem fez o quê</h3><p>Hoje, se alguém cancela, muda o nome ou tira um serviço, não dá para saber quem foi.</p></div>
+      <div class="corpo" style="gap:36px">
+        <div class="cartao" data-s="0" data-a="pop" style="width:520px;gap:10px">
+          <span class="ex" style="font-style:normal">Histórico da O.M 122705</span>
+          <div class="saida" style="font-size:16px"><span class="ic vm" data-ic="lista"></span><span>Serviço “Troca da correia” removido<small>PCM · pela tela · 14/11 09:12</small></span></div>
+          <div class="saida" style="font-size:16px"><span class="ic la" data-ic="chat"></span><span>Descrição alterada<small>Ori em nome do supervisor · pedido guardado · 14/11 10:40</small></span></div>
+          <div class="saida" style="font-size:16px"><span class="ic" data-ic="brilho"></span><span>Pré-ordem cancelada: já existe O.M<small>regra automática definida pelo PCM · 15/11 07:03</small></span></div>
+          <span class="ex">Exemplo</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic" data-ic="relogio"></span><span>Toda mudança grava quem, quando, de quê para quê<small>já demonstrado: guarda o valor de antes e o de depois</small></span></div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic la" data-ic="chat"></span>A IA age sempre em nome de alguém, e a mensagem do pedido fica guardada</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="brilho"></span>Automação por regra: responde quem definiu a regra</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic vd" data-ic="cadeado"></span>A IA só faz o que está liberado para ela e para a pessoa</div>
+          <p class="giz" data-s="5">“Não fui eu que pedi.” Foi sim, a mensagem está aqui.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ONDA 3 ===================== -->
+<section class="cena onda" id="onda3" data-titulo="Onda 3" data-nome="Mecânico e serviços" data-quando="Data a marcar" data-estado="plan" data-pronto="Uma equipe usando o app e o WhatsApp da Ori, toda O.M validada pela IA com a nota explicada, nenhum relato sem pré-ordem e os serviços com tempo medido.">
+  <div class="topo">
+    <div class="titulo"><span class="num">3</span><div><p class="olho">Onda 3 · data a marcar</p><h2>Mecânico e serviços</h2><p class="sub">O mecânico registra fácil, pelo app ou pelo WhatsApp da Ori. A IA valida, explica a nota, e cada serviço tem nome certo e tempo real.</p></div></div>
+    <span class="estado plan">Planejada</span>
+  </div>
+  <div class="abas"></div>
+  <div class="area">
+    <div class="ap" id="o3-app" data-aba="App do mecânico" data-tipo="proj" data-resumo="Falar e Foto, O.M do dia, peças, sem internet">
+      <div class="corpo" style="gap:26px;justify-content:center">
+        <div class="coluna cresce">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic" data-ic="mic"></span>Falar e Foto: registra na hora, sem iniciar e finalizar</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="relogio"></span>Minhas O.M do dia, na ordem decidida</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="caixa"></span>Peças: retirar e separar pelo app</div>
+        </div>
+        <div class="cel-mock" data-s="0" data-a="pop">
+          <span class="ex" style="font-style:normal">Terça · 07:00</span>
+          <span class="tt">Minhas O.M</span>
+          <div class="om feita">Britador Primário BR-01<small>feita · 1h40</small></div>
+          <div class="om">Peneira Vibratória PV-02<small>agora · 2 serviços</small></div>
+          <div class="om" style="border-left-color:var(--orange)">Pá Carregadeira 950H<small>15:00 · peças separadas</small></div>
+          <div class="acoes"><span class="fab2" data-ic="camera"></span><span class="fab pulsa" data-ic="mic"></span><span class="fab2" data-ic="caixa"></span></div>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="4" data-a="pop"><span class="ic" data-ic="nuvem"></span>Funciona sem internet, com fila de envio</div>
+          <div class="saida" data-s="5" data-a="pop"><span class="ic" data-ic="cadeado"></span>Entrada rápida por PIN</div>
+          <div class="saida" data-s="6" data-a="pop"><span class="ic vd" data-ic="estrela"></span>Meu Desempenho: nota pelo relato, evidência e tempo</div>
+        </div>
+      </div>
+      <div class="rodape" data-s="7"><span class="pilula dep">Base: protótipo App do Manutentor no Figma</span><span class="pilula" style="background:var(--blue-soft);color:#A9CBFF">Começa pela otimização: o app carrega todas as O.M</span><span class="pilula">Piloto com uma equipe</span></div>
+    </div>
+    <div class="ap" id="o3-whats" data-aba="Ori no WhatsApp" data-tipo="ia" data-resumo="Foto e áudio pelo WhatsApp; a Ori organiza e orienta">
+      <div class="ap-cab"><h3>Ori no WhatsApp</h3><p>O mecânico manda qualquer coisa para o número da Ori. A IA da plataforma organiza depois.</p></div>
+      <div class="corpo" style="gap:40px;justify-content:center">
+        <div class="cel-mock" data-s="0" data-a="pop" style="gap:8px">
+          <span class="tt">Ori</span>
+          <div class="bolha eu">Áudio · 0:42<small>“troquei o rolamento da PV-02”</small></div>
+          <div class="bolha eu">Foto<small>mancal da PV-02</small></div>
+          <div class="bolha">Anotei na O.M da PV-02, no serviço Troca do rolamento. Quanto tempo levou?</div>
+          <div class="bolha eu">Uma hora e meia</div>
+          <div class="bolha">Próxima e prioridade: Pá Carregadeira 950H às 15h. A peça já está separada.</div>
+          <span class="ex" style="margin-top:auto">Conversa de exemplo</span>
+        </div>
+        <div class="coluna cresce" style="gap:18px">
+          <div class="linha">
+            <div class="no cresce" data-s="1"><b>Foto, áudio, texto</b><small>pelo WhatsApp ou pelo app</small></div>
+            <div class="seta" data-s="2"></div>
+            <div class="no ia pulsa cresce" data-s="2"><b>Organizador IA</b><small>acha o serviço e liga à O.M</small></div>
+            <div class="seta" data-s="3"></div>
+            <div class="no ia cresce" data-s="3"><b>Validador</b><small>quando a O.M finaliza</small></div>
+          </div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="chat"></span>Tira dúvidas e explica o que tem que fazer</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic" data-ic="lista"></span>Manda as O.M do dia em ordem, com a prioridade</div>
+          <div class="saida" data-s="6" data-a="esq"><span class="ic vd" data-ic="ok"></span>Aceita qualquer informação, sem formulário</div>
+          <p class="giz" data-s="7">A Ori orienta no campo; a plataforma organiza.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o3-cobra" data-aba="A Ori pergunta e cobra" data-tipo="ia" data-resumo="Pergunta ao mecânico, insiste e sobe ao supervisor">
+      <div class="ap-cab"><h3>A Ori pergunta, insiste e sobe</h3><p>Ficou com dúvida no relato? Não passa por ninguém: ela mesma pergunta para quem fez.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:24px">
+        <div class="linha">
+          <div class="no ia cresce" data-s="0"><b>Dúvida no relato</b><small>o validador não entendeu algo</small></div>
+          <div class="seta" data-s="1"></div>
+          <div class="no cresce" data-s="1"><b>Pergunta ao mecânico</b><small>WhatsApp ou app, em texto ou áudio</small></div>
+          <div class="seta" data-s="2"></div>
+          <div class="no proj cresce" data-s="2"><b>Não respondeu</b><small>segue cobrando; a nota não sobe</small></div>
+          <div class="seta" data-s="3"></div>
+          <div class="no cresce" data-s="3"><b>Supervisor</b><small>“o que aconteceu nessa manutenção?”</small></div>
+        </div>
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="cartao cresce" data-s="4"><span class="ic" data-ic="mic"></span><h4>Fala com quem não usa app</h4><p>Muita gente boa só usa o WhatsApp, ou não gosta de ler. A Ori manda áudio, com voz simpática como a da Liberação de Acesso.</p></div>
+          <div class="cartao cresce" data-s="5"><span class="ic" data-ic="gente"></span><h4>Pergunta para todos</h4><p>Ao supervisor também: “o horário dele não era esse?”. Cada resposta melhora o planejamento.</p></div>
+          <div class="cartao az cresce" data-s="6"><span class="ic" data-ic="chat"></span><h4>Painel de alertas e conversas</h4><p>Como um CRM de vendas, só que para conversar com a manutenção e tirar o conhecimento da cabeça de cada um.</p></div>
+        </div>
+        <p class="giz" data-s="7">Insistente, mas nunca brava. Vira quase uma amizade.</p>
+      </div>
+    </div>
+    <div class="ap" id="o3-relatos" data-aba="Relatos sem O.M" data-tipo="ia" data-resumo="217 relatos em outubro pediam manutenção; 140 ficaram sem O.M">
+      <div class="ap-cab"><h3>Relato que pede manutenção vira pré-ordem na hora</h3><p>A IA leu os relatos de outubro e procurou a O.M de cada pedido.</p></div>
+      <div class="corpo" style="gap:44px">
+        <div class="coluna" style="width:470px;gap:26px">
+          <div class="numerao" data-s="0" data-a="pop"><b>217</b><span>relatos de outubro dizendo que uma manutenção precisava ser criada</span></div>
+          <div class="numerao" data-s="1" data-a="pop"><b style="color:var(--red)">140+</b><span>sem nenhuma O.M correspondente encontrada: quase 2 de cada 3</span></div>
+        </div>
+        <div class="coluna cresce" style="gap:18px">
+          <div class="linha">
+            <div class="no cresce" data-s="2"><b>Relato no fim da O.M</b></div>
+            <div class="seta" data-s="3"></div>
+            <div class="no ia pulsa cresce" data-s="3"><b>A IA lê na hora</b><small>junta com O.M que já existe ou sugere</small></div>
+            <div class="seta" data-s="4"></div>
+            <div class="no ok cresce" data-s="4"><b>Pré-ordem</b><small>criada quando o usuário confirma, com prazo</small></div>
+          </div>
+          <p class="giz" data-s="5">O mecânico avisou. Agora o aviso não se perde.</p>
+          <span class="ex" data-s="5">Análise feita pela IA na base de outubro</span>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o3-validador" data-aba="Validador de O.M" data-tipo="ia" data-resumo="Toda O.M finalizada passa pela IA">
+      <div class="ap-cab"><h3>Validador de O.M</h3><p>Toda O.M finalizada passa pela IA no momento em que sincroniza.</p></div>
+      <div class="corpo">
+        <div class="no" data-s="0" style="width:250px"><span class="ic" data-ic="celular"></span><b>O.M finalizada</b><small>pelo app ou pelo WhatsApp</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no ia pulsa" data-s="1" style="width:260px"><b>Validador IA</b><small>lê relato, fotos, áudio e tempo</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="ok"></span>Aprova e completa o texto da validação PCM</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="chat"></span>Devolve ao mecânico com a pergunta certa, no app e no WhatsApp</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="chave"></span>Cria nova O.M a partir do aviso</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic" data-ic="estrela"></span>Dá a nota do preenchimento, sempre com o motivo</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Quebra o serviço quando o tempo foge muito da média</div>
+        </div>
+      </div>
+      <p class="giz" data-s="6">É a base de tudo: fica registrado e fácil de conferir.</p>
+    </div>
+    <div class="ap" id="o3-campo" data-aba="Validação no campo" data-tipo="proj" data-resumo="Ronda do supervisor no crítico; motorista avalia o móvel">
+      <div class="ap-cab"><h3>Validação também no campo</h3><p>Quanto mais crítico o serviço e o equipamento, mais gente olha o que foi feito.</p></div>
+      <div class="corpo" style="gap:24px;justify-content:center">
+        <div class="no ia" data-s="0" style="width:230px"><b>Validador IA</b><small>toda O.M finalizada</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="coluna" style="width:430px">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic vm" data-ic="olho"></span><span>Serviço crítico: ronda do supervisor<small>usa a própria O.M para registrar a conferência</small></span></div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="chat"></span><span>Equipamento móvel: o motorista avalia<small>a Ori pergunta pelo WhatsApp se ficou bom</small></span></div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="relogio"></span><span>Tempo muito fora da média<small>a IA pergunta e separa o serviço adicional</small></span></div>
+        </div>
+        <div class="seta" data-s="4"></div>
+        <div class="no proj" data-s="4" style="width:250px"><b>Não ficou bom?</b><small>a O.M volta para o mecânico corrigir</small></div>
+      </div>
+      <div class="rodape" data-s="5"><span class="pilula">A nota separa o que veio preenchido do que só veio depois da pergunta</span><span class="pilula dep">Verificar: possível restrição legal a avaliação só automática</span></div>
+    </div>
+    <div class="ap" id="o3-nota" data-aba="Nota com motivo" data-tipo="ia" data-resumo="Nota por serviço, sempre explicada; sobe quando o mecânico responde" data-classes="risca@2">
+      <div class="ap-cab"><h3>Nota do preenchimento, sempre com o motivo</h3><p>A nota existe para orientar o mecânico.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="cartao" data-s="0" style="width:540px">
+          <span class="ex" style="font-style:normal">O.M 122710 · Troca do rolamento PV-02</span>
+          <div class="troca"><span class="de r1">6,0</span><span class="para" data-s="2" data-a="pop">→ 8,5</span></div>
+          <div class="saida" style="font-size:17px"><span class="ic la" data-ic="alerta"></span><span>Faltou o tempo do serviço<small>pergunta enviada no app e no WhatsApp</small></span></div>
+          <div class="saida" style="font-size:17px" data-s="2"><span class="ic vd" data-ic="ok"></span><span>Mecânico respondeu: 1h30<small>a nota sobe</small></span></div>
+          <span class="ex">Exemplo</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="1" data-a="esq"><span class="ic" data-ic="lista"></span>Regras de qualidade que já existem, aplicadas por serviço</div>
+          <div class="saida" data-s="1" data-a="esq"><span class="ic" data-ic="celular"></span>Mais os critérios novos do app do mecânico</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="chat"></span>Toda nota diz o motivo; a dúvida vai pelo app e pelo WhatsApp</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic vd" data-ic="estrela"></span>Respondeu e completou: a nota sobe</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Só cai se ele não responder</div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o3-catalogo" data-aba="Catálogo de serviços" data-tipo="ia" data-resumo="Revisão semanal pelos estudantes, árvore e ficha completa" data-classes="junta@2">
+      <div class="ap-cab"><h3>Catálogo de serviços impecável</h3><p>Os 1.800 serviços cadastrados vão para os agentes ajustadores: juntam o que é igual, encaixam no local certo, corrigem o histórico e completam a ficha.</p></div>
+      <div class="corpo" style="align-items:stretch;gap:26px">
+        <div style="position:relative;width:360px" data-s="0">
+          <span class="chip dup" style="left:0;top:30px;--mx:60px;--my:140px">Trocar correia</span>
+          <span class="chip dup" style="left:120px;top:100px;--mx:-50px;--my:70px">Troca correia TC-03</span>
+          <span class="chip dup" style="left:20px;top:190px;--mx:30px;--my:-20px">Substituir correia transp.</span>
+          <span class="chip ia" data-s="2" data-a="pop" style="position:absolute;left:60px;top:160px;font-size:21px">Troca da correia</span>
+          <p class="ex" style="position:absolute;left:0;top:270px;margin:0">Exemplo: o mesmo serviço com três nomes</p>
+        </div>
+        <div class="coluna" style="width:330px;justify-content:center;gap:9px">
+          <div class="no" data-s="3"><b>Equipamento</b></div>
+          <div class="no" data-s="3" style="margin-left:30px"><b>Sistema</b></div>
+          <div class="no" data-s="3" style="margin-left:60px"><b>Componente</b></div>
+          <div class="no ia" data-s="3" style="margin-left:90px"><b>Serviço</b></div>
+        </div>
+        <div class="cartao az cresce" data-s="4" style="justify-content:center">
+          <h4>A ficha de cada serviço</h4>
+          <div class="chips"><span class="chip ia">Instrução técnica</span><span class="chip ia">Vídeo do YouTube</span><span class="chip ia">Peças</span><span class="chip ia">Ferramentas</span><span class="chip ia">Equipe: líder e quantos mecânicos</span><span class="chip ia">Qualificações</span><span class="chip ia">EPI</span><span class="chip ia">Tempo medido</span><span class="chip ia">Manuais e fóruns atualizados</span></div>
+          <p class="giz" style="font-size:28px">Os estudantes sempre buscam um jeito melhor de executar.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o3-tempo" data-aba="Tempo real" data-tipo="ia" data-resumo="Horas pelas execuções reais; alerta quando passa de 10×">
+      <div class="ap-cab"><h3>Tempo real de cada serviço</h3><p>A função de horas automáticas já existe. Primeiro organiza o catálogo, depois ativa em massa.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:24px">
+        <div class="linha" style="gap:24px;align-items:stretch">
+          <div class="cartao ci cresce" data-s="0"><h4>Hoje: estimativa</h4>
+            <div class="coluna" style="gap:9px"><div style="height:16px;width:38%;border-radius:8px;background:var(--line2)"></div><div style="height:16px;width:86%;border-radius:8px;background:var(--line2)"></div><div style="height:16px;width:58%;border-radius:8px;background:var(--line2)"></div></div>
+            <p>Cada um digita um número diferente para o mesmo serviço.</p></div>
+          <div class="cartao az cresce" data-s="1"><h4>Com a rotina: medido</h4>
+            <div class="coluna" style="gap:9px"><div style="height:16px;width:62%;border-radius:8px;background:var(--blue)"></div><div style="height:16px;width:64%;border-radius:8px;background:var(--blue)"></div><div style="height:16px;width:61%;border-radius:8px;background:var(--blue)"></div></div>
+            <p>As horas vêm das execuções reais de cada serviço.</p></div>
+        </div>
+        <div class="linha">
+          <div class="no cresce" data-s="2"><b>Execuções no app</b></div><div class="seta" data-s="2"></div>
+          <div class="no cresce" data-s="2"><b>Tempo por serviço</b></div><div class="seta" data-s="2"></div>
+          <div class="no ia cresce" data-s="2"><b>Horas automáticas</b></div><div class="seta" data-s="2"></div>
+          <div class="no ok cresce" data-s="2"><b>Dia previsível</b></div>
+        </div>
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="saida cresce" data-s="3"><span class="ic" data-ic="relogio"></span><span>Regra das horas definida caso a caso<small>pela quantidade de execuções de cada serviço</small></span></div>
+          <div class="saida cresce" data-s="4" style="background:var(--red-soft);border-color:rgba(240,84,74,.5)"><span class="ic vm" data-ic="alerta"></span><span>Média de 1h e de repente 10h<small>risco de uma corretiva junto: o validador quebra o serviço e corrige a classificação</small></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o3-organizador" data-aba="Organizador da O.M" data-tipo="ia" data-resumo="Busca o serviço que já existe antes de criar">
+      <div class="ap-cab"><h3>Organizador da O.M</h3><p>Antes de criar, a IA procura o que já existe.</p></div>
+      <div class="corpo">
+        <div class="no" data-s="0" style="width:220px"><b>Novo pedido</b><small>fala, foto, PCM ou reunião</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no ia pulsa" data-s="1" style="width:240px"><b>Organizador IA</b><small>busca no catálogo</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="ok"></span>Usa o serviço que já existe</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="elo"></span>Junta com O.M aberta do mesmo equipamento</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic la" data-ic="ideia"></span>Propõe serviço novo só se não achar nenhum</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="chat"></span>Pedido parecido aberto? Pergunta se quer aproveitar</div>
+        </div>
+        <div class="seta" data-s="5"></div>
+        <div class="no ok" data-s="5" style="width:190px"><b>O.M pronta</b><small>com tempo e equipe previstos</small></div>
+      </div>
+    </div>
+    <div class="ap" id="o3-dia" data-aba="Organizar o dia" data-tipo="proj" data-resumo="Dia montado com tempo real e risco de quebra do Analista">
+      <div class="ap-cab"><h3>Organizar o dia de cada mecânico</h3><p>Com tempo medido, o dia cabe no dia. Com o Analista, sai da agenda a O.M de menor risco.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:22px">
+        <div class="cartao" data-s="0" style="gap:10px">
+          <div class="linha" style="gap:10px"><span style="width:140px;font-size:17px;color:var(--ink2)">João · mecânico</span>
+            <div style="flex:1;display:flex;gap:6px;height:42px">
+              <div style="flex:2;border-radius:8px;background:var(--blue);display:grid;place-items:center;font-size:14px">BR-01 · 2h</div>
+              <div style="flex:1.5;border-radius:8px;background:var(--blue);display:grid;place-items:center;font-size:14px">PV-02 · 1h30</div>
+              <div style="flex:.5;border-radius:8px;background:var(--panel2)"></div>
+              <div style="flex:1;border-radius:8px;background:var(--orange);display:grid;place-items:center;font-size:14px;color:#0B1120">950H · 1h</div>
+              <div style="flex:2;border-radius:8px;background:var(--blue);display:grid;place-items:center;font-size:14px">TC-05 · 2h</div>
+            </div></div>
+          <div class="linha" style="gap:10px"><span style="width:140px;font-size:17px;color:var(--ink2)">Pedro · mecânico</span>
+            <div style="flex:1;display:flex;gap:6px;height:42px">
+              <div style="flex:3;border-radius:8px;background:var(--blue);display:grid;place-items:center;font-size:14px">BS-02 · 3h</div>
+              <div style="flex:1;border-radius:8px;background:var(--panel2)"></div>
+              <div style="flex:3;border-radius:8px;background:var(--blue);display:grid;place-items:center;font-size:14px">AV01 · 3h</div>
+            </div></div>
+          <span class="ex">Exemplo</span>
+        </div>
+        <div class="linha" style="gap:16px">
+          <div class="saida cresce" data-s="1"><span class="ic" data-ic="relogio"></span>Horas do tempo real, com a equipe e as qualificações de cada serviço</div>
+          <div class="saida cresce" data-s="2"><span class="ic la" data-ic="gente"></span>Mostra quem está sobrando e quem está apertado</div>
+          <div class="saida cresce" data-s="3"><span class="ic vd" data-ic="celular"></span>Cai no app de cada um</div>
+          <div class="saida cresce" data-s="3" style="background:var(--green-soft);border-color:rgba(60,196,138,.5)"><span class="ic vd" data-ic="ok"></span><span>O painel já está em produção<small>falta cadastrar o horário de cada mecânico</small></span></div>
+        </div>
+        <div class="linha" data-s="4" style="gap:16px;align-items:stretch">
+          <div class="no ia" style="width:290px;justify-content:center"><b>Consulta o Analista</b><small>quando ele estiver pronto, na Onda 5</small></div>
+          <div class="seta" style="align-self:center"></div>
+          <div class="chips cresce" style="align-content:center"><span class="chip ia">Criticidade do equipamento</span><span class="chip ia">Risco de quebra por MTBF e MTTR</span><span class="chip ia">Dias sem o plano × dias até quebrar</span><span class="chip ia">Histórico de corretivas</span></div>
+          <div class="seta" style="align-self:center"></div>
+          <div class="no proj" style="width:290px;justify-content:center"><b>Agenda cheia</b><small>escolhe qual O.M sai do dia do mecânico</small></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ONDA 4 ===================== -->
+<section class="cena onda" id="onda4" data-titulo="Onda 4" data-nome="Operação amarrada" data-quando="Data a marcar" data-estado="plan" data-pronto="Reunião diária rodando no sistema, peça, ferramenta e serviço externo amarrados à O.M, a chegada da peça definindo a data, a capacidade em horas-homem à vista e o dia do mecânico replanejado pela prioridade e pelo jeito de cada um.">
+  <div class="topo">
+    <div class="titulo"><span class="num">4</span><div><p class="olho">Onda 4 · data a marcar</p><h2>Operação amarrada</h2><p class="sub">Reunião diária, compras, serviço externo e almoxarifado, e prioridade certa, no mesmo fluxo.</p></div></div>
+    <span class="estado plan">Planejada</span>
+  </div>
+  <div class="abas"></div>
+  <div class="area">
+    <div class="ap" id="o4-reuniao" data-aba="Reunião diária" data-tipo="proj" data-resumo="Um clique grava; a pauta vem pronta; decisão vira ação">
+      <div class="ap-cab"><h3>Reunião diária guiada pela IA</h3><p>Produção, manutenção, PCM, compras e almoxarifado, no mesmo horário.</p></div>
+      <div class="corpo">
+        <div class="botao-rec" data-s="0" data-a="pop"><span class="rec"></span>Iniciar reunião</div>
+        <div class="seta" data-s="1"></div>
+        <div class="cartao" data-s="1" style="width:360px;padding:18px 20px"><h4 style="font-size:20px">Pauta da IA</h4>
+          <ul class="pauta"><li>O que mais parou</li><li>Avisos dos mecânicos</li><li>Achados das validações</li><li>Propostas do analista</li></ul></div>
+        <div class="seta" data-s="2"></div>
+        <div class="no proj" data-s="2" style="width:200px"><b>Decisões</b><small>quem, o quê, até quando</small></div>
+        <div class="seta" data-s="3"></div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="chave"></span>O.M</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="envio"></span>Compra</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="caixa"></span>Almoxarifado</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic vd" data-ic="relogio"></span>Dia replanejado</div>
+        </div>
+      </div>
+      <p class="giz" data-s="4">Gravou, decidiu, virou ação no sistema.</p>
+      <div class="rodape" data-s="5"><span class="pilula">O Maurício conduz; uma assistente acompanha e mostra pauta e decisões na tela</span><span class="pilula dep">Projeto próprio, pela complexidade</span></div>
+    </div>
+    <div class="ap" id="o4-compras" data-aba="Compras e almoxarifado" data-tipo="proj" data-resumo="Peça nasce na O.M; liga e desliga por cliente" data-classes="liga@3">
+      <div class="ap-cab"><h3>Compras e almoxarifado ligados à O.M</h3><p>A peça nasce na O.M e chega amarrada a ela.</p></div>
+      <div class="corpo" style="gap:44px">
+        <div class="linha cresce">
+          <div class="no" data-s="0" style="width:210px"><b>O.M precisa de peça</b></div>
+          <div class="seta" data-s="1"></div>
+          <div class="coluna cresce">
+            <div class="saida" data-s="1" data-a="esq"><span class="ic vd" data-ic="caixa"></span>Tem no almox: reserva e separa</div>
+            <div class="saida" data-s="1" data-a="esq"><span class="ic la" data-ic="envio"></span>Não tem: pedido de compra</div>
+            <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="alerta"></span>Peça crítica com estoque mínimo ligado ao plano</div>
+            <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="cadeado"></span>Peça só sai do almoxarifado com O.M</div>
+            <div class="saida" data-s="2" data-a="esq"><span class="ic la" data-ic="gente"></span><span>Peça de emergência: o Daniel aprova<small>sem resposta no prazo, sobe para o próximo (prazo a definir)</small></span></div>
+          </div>
+        </div>
+        <div class="cartao" data-s="3" style="width:430px">
+          <span class="ex" style="font-style:normal">Liberação de Acesso</span>
+          <div class="linha" style="justify-content:space-between"><h4 style="font-size:21px">Integração Compras e Almoxarifado</h4><div class="chave"><i></i></div></div>
+          <p>Cliente sem esses módulos: fica desligada e nada de compras aparece na O.M.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o4-pecas" data-aba="Peça e ferramenta na data" data-tipo="ia" data-resumo="Reserva com devolução; a chegada da peça define o dia">
+      <div class="ap-cab"><h3>Peça e ferramenta definem a data</h3><p>O que a O.M vai usar já fica reservado, e o calendário respeita quando a peça chega.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:26px">
+        <div class="linha">
+          <div class="no cresce" data-s="0"><b>O.M precisa de peça</b><small>identificada pelo PCM ou pela IA</small></div>
+          <div class="seta" data-s="1"></div>
+          <div class="no ia pulsa cresce" data-s="1"><b>Prazo pelo histórico</b><small>ex.: essa peça leva 10 dias para chegar</small></div>
+          <div class="seta" data-s="2"></div>
+          <div class="no proj cresce" data-s="2"><b>O.M programada</b><small>para quando a peça estiver aqui</small></div>
+          <div class="seta" data-s="3"></div>
+          <div class="no ok cresce" data-s="3"><b>Calendário ajustado</b><small>e reorganizado se a entrega mudar</small></div>
+        </div>
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="cartao cresce" data-s="4"><span class="ic" data-ic="chave"></span><h4>Ferramenta</h4><p>Reservada na O.M e sempre com devolução ao almoxarifado.</p></div>
+          <div class="cartao cresce" data-s="5"><span class="ic la" data-ic="caixa"></span><h4>Peça</h4><p>Reservada na O.M. Algumas voltam, outras são consumidas: cada uma com sua regra.</p></div>
+          <div class="cartao az cresce" data-s="6"><span class="ic" data-ic="grafico"></span><h4>Reposição prevista</h4><p>Com o controle de estoque, a IA sabe o que comprar antes de faltar.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o4-externo" data-aba="Serviço externo" data-tipo="proj" data-resumo="Só é validado com a O.M de acompanhamento e o relato">
+      <div class="ap-cab"><h3>Serviço externo com O.M de acompanhamento</h3><p>O que pagamos para fazer fora também vira conhecimento da casa.</p></div>
+      <div class="corpo" style="justify-content:center">
+        <div class="no proj" data-s="0" style="width:250px"><span class="ic la" data-ic="chave"></span><b>O.M de serviço externo</b><small>nasce na manutenção</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no" data-s="1" style="width:230px"><span class="ic la" data-ic="envio"></span><b>Cotação em Compras</b><small>pedido ligado à O.M</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="no" data-s="2" style="width:250px"><span class="ic" data-ic="livro"></span><b>Acompanhamento</b><small>alguém da casa relata: foto, áudio, peças, tempo</small></div>
+        <div class="seta" data-s="3"></div>
+        <div class="no ok" data-s="3" style="width:240px"><span class="ic vd" data-ic="ok"></span><b>Supervisor valida</b><small>só depois da O.M concluída</small></div>
+      </div>
+      <div class="linha" style="gap:16px" data-s="4">
+        <div class="saida cresce"><span class="ic" data-ic="arvore"></span>O relato entra no catálogo de serviços</div>
+        <div class="saida cresce"><span class="ic" data-ic="grafico"></span>Indicador: % de serviço interno × externo</div>
+        <div class="saida cresce"><span class="ic la" data-ic="lista"></span><span>Serviço administrativo segue em Compras<small>O.M administrativa fica para outra fase</small></span></div>
+      </div>
+      <p class="giz" data-s="5">Pagou o serviço, ficou com o conhecimento.</p>
+    </div>
+    <div class="ap" id="o4-triagem" data-aba="Triagem e solicitação" data-tipo="ia" data-resumo="Prioridade pela criticidade da planta" data-classes="pinta@1">
+      <div class="ap-cab"><h3>Triagem pela criticidade da planta</h3><p>Solicitação de serviço entra, a IA dá a prioridade, o PCM confirma.</p></div>
+      <div class="corpo" style="gap:44px">
+        <div class="matriz" data-s="0">
+          <div class="h"></div><div class="h">Para a planta</div><div class="h">Para uma parte</div><div class="h">Não para</div>
+          <div class="h l">Quebra muito</div><div class="cel p1" style="--i:0">Imediato</div><div class="cel p1" style="--i:1">Imediato</div><div class="cel p2" style="--i:2">Hoje</div>
+          <div class="h l">Às vezes</div><div class="cel p1" style="--i:3">Imediato</div><div class="cel p2" style="--i:4">Hoje</div><div class="cel p3" style="--i:5">Na semana</div>
+          <div class="h l">Raramente</div><div class="cel p2" style="--i:6">Hoje</div><div class="cel p3" style="--i:7">Na semana</div><div class="cel p3" style="--i:8">Na semana</div>
+        </div>
+        <div class="coluna cresce">
+          <p style="margin:0;font-size:22px;font-weight:600" data-s="2">A IA cruza</p>
+          <div class="chips" data-s="2"><span class="chip ia">Histórico de paradas</span><span class="chip ia">Mapa da planta e reservas</span><span class="chip ia">Telemetria</span><span class="chip">Avaliação do PCM</span></div>
+          <span class="ex" data-s="1">Prazos de exemplo, para fechar com a operação</span>
+          <p class="giz" data-s="3">Planta parada é prioridade máxima até a O.M sair.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o4-replanejar" data-aba="Dia replanejado" data-tipo="proj" data-resumo="O que o mecânico avisou aparece no dia seguinte">
+      <div class="ap-cab"><h3>O dia do mecânico se ajusta ao que ele fala</h3><p>Ele não vê de novo a mesma inspeção que já avisou.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:30px">
+        <div class="linha" style="gap:22px;align-items:stretch">
+          <div class="cartao ci cresce" data-s="0"><h4>Hoje</h4><p>Avisa no fim do dia. No dia seguinte vê a mesma inspeção. Desanima e para de avisar.</p></div>
+          <div class="cartao az cresce" data-s="1"><h4>Com as rotinas</h4><p>O aviso vira O.M ou pauta na hora. A reunião decide de manhã. O app já mostra o dia novo.</p></div>
+        </div>
+        <div class="trilha" data-s="2" style="transform:none">
+          <div class="parada"><span class="bola"></span><small>Durante o dia</small><b>Foto e áudio</b></div>
+          <div class="parada"><span class="bola"></span><small>Ao sincronizar</small><b>Validador</b></div>
+          <div class="parada"><span class="bola" style="background:var(--orange);box-shadow:0 0 0 6px rgba(240,138,60,.2)"></span><small>De manhã</small><b>Reunião decide</b></div>
+          <div class="parada"><span class="bola" style="background:var(--green);box-shadow:0 0 0 6px rgba(60,196,138,.2)"></span><small>Depois</small><b>Dia novo no app</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o4-aderencia" data-aba="Plano semanal e aderência" data-tipo="proj" data-resumo="A programação de sexta vira a régua da semana">
+      <div class="ap-cab"><h3>Plano semanal e aderência</h3><p>A programação fechada na sexta é a régua. O que mudar depois é reprogramação.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:24px">
+        <div class="linha">
+          <div class="no cresce" data-s="0"><b>Sexta</b><small>fecha a programação da semana seguinte</small></div>
+          <div class="seta" data-s="1"></div>
+          <div class="no proj cresce" data-s="1"><b>Durante a semana</b><small>mudou a data? conta como reprogramação</small></div>
+          <div class="seta" data-s="2"></div>
+          <div class="no ok cresce" data-s="2"><b>Fechamento da semana</b><small>já desenvolvido, quase disponível</small></div>
+          <div class="seta" data-s="3"></div>
+          <div class="no ia cresce" data-s="3"><b>Aderência</b><small>por semana e por mês</small></div>
+        </div>
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="cartao cresce" data-s="4"><span class="ic la" data-ic="relogio"></span><h4>Corretiva programada tem janela</h4><p>Pela criticidade. Passou da janela, deixa de ser aderente.</p></div>
+          <div class="cartao cresce" data-s="5"><span class="ic vm" data-ic="lista"></span><h4>Entrou uma, sai outra</h4><p>Mudou a prioridade? A decisão tem que dizer qual atividade sai do plano.</p></div>
+          <div class="cartao cresce" data-s="6"><span class="ic" data-ic="gente"></span><h4>Programado × feito por mecânico</h4><p>E o alinhamento diário para priorizar a manutenção da noite, na parada da planta.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o4-capacidade" data-aba="Capacidade em horas-homem" data-tipo="proj" data-resumo="Horas disponíveis × programadas × feitas; falta ou sobra gente">
+      <div class="ap-cab"><h3>Capacidade em horas-homem</h3><p>Hoje, horas programadas e trabalhadas saem na mão. Vira um indicador do sistema.</p></div>
+      <div class="corpo" style="gap:26px">
+        <div class="coluna" style="width:300px">
+          <div class="no" data-s="0"><b>Tempo de cada serviço</b><small>do plano e do catálogo</small></div>
+          <div class="no proj" data-s="0"><b>Janela do equipamento</b><small>ex.: todo dia 18h–22h e sexta 7h–16h</small></div>
+          <div class="no" data-s="0"><b>Escala da equipe</b><small>ex.: 5 mecânicos × 7 h, com folgas e férias</small></div>
+        </div>
+        <div class="seta" data-s="1"></div>
+        <div class="cartao az" data-s="1" style="width:470px">
+          <h4>Semana 47 · exemplo</h4>
+          <div class="cmp" style="grid-template-columns:150px 1fr;font-size:17px">
+            <span>Disponível</span><div class="tr on"><i class="dep" style="--w:80%;background:var(--line2)"></i><span>175 h</span></div>
+            <span>Programado</span><div class="tr on"><i class="dep" style="--w:92%;background:var(--orange)"></i><span>201 h</span></div>
+            <span>Feito</span><div class="tr on"><i class="dep" style="--w:66%"></i><span>144 h</span></div>
+          </div>
+          <span class="pilula" style="align-self:flex-start;background:var(--red-soft);color:#FFB3AD">Faltam 26 h-homem</span>
+          <span class="ex">Números de exemplo</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic la" data-ic="alerta"></span><span>Duas agendas diferentes<small>a do mecânico e a da planta: o mecânico chega meio-dia, a usina só libera às 18h</small></span></div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="lista"></span><span>Enche as horas pelas O.M mais críticas<small>a IA sugere no calendário, o PCM valida</small></span></div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic vd" data-ic="chat"></span>“Ori, planeja a parada de sexta”: ela diz quantas horas ainda cabem</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic" data-ic="chave"></span><span>Urgência encaixada<small>acha quem tem janela, cria a O.M e empurra o que conflita, depois da confirmação</small></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o4-pessoas" data-aba="Conhecer cada mecânico" data-tipo="ia" data-resumo="Jornada estimada, ritmo e qualidade de cada um">
+      <div class="ap-cab"><h3>Um agente que conhece cada mecânico</h3><p>O tempo do serviço é a média de todos. Mas cada pessoa tem o seu ritmo, a sua jornada e a sua qualidade.</p></div>
+      <div class="corpo" style="gap:30px;align-items:stretch">
+        <div class="coluna" style="width:470px;justify-content:center">
+          <div class="cartao ci" data-s="0"><h4>Jornada estimada</h4><p>Ninguém preenche a jornada. Pelo início e fim das O.M de um ano, a IA já sabe a rotina de cada um e preenche sozinha.</p></div>
+          <div class="cartao ci" data-s="1"><h4>Ritmo</h4><p>Quanto cada um leva em cada serviço, comparado com a média.</p></div>
+          <div class="cartao ci" data-s="2"><h4>Qualidade</h4><p>Quantas vezes o equipamento quebra depois do serviço dele. Quem mais cuida de uma máquina responde mais pelo resultado dela.</p></div>
+        </div>
+        <div class="seta" data-s="3" style="align-self:center"></div>
+        <div class="coluna cresce" style="justify-content:center">
+          <div class="no ia pulsa" data-s="3"><b>Agente de pessoas</b><small>distribui o time de forma personalizada</small></div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic" data-ic="calendario"></span>Acha as janelas livres para encaixar a O.M</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic la" data-ic="relogio"></span>Escolhe o melhor dia para reprogramar</div>
+          <div class="saida" data-s="6" data-a="esq"><span class="ic vd" data-ic="gente"></span>A reunião diária corrige o que estiver errado</div>
+          <div class="saida" data-s="6" data-a="esq"><span class="ic" data-ic="estrela"></span><span>Matriz CHA<small>serviço pela competência, ou pelo que ele precisa desenvolver, com gestor e RH</small></span></div>
+          <p class="giz" data-s="7">Não dá mais para esperar alguém entrar no sistema e preencher.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o4-horimetro" data-aba="Horímetro e odômetro" data-tipo="proj" data-resumo="Telemetria, circuito e lançamento manual numa tela">
+      <div class="ap-cab"><h3>Horímetro e odômetro</h3><p>Tela nova a partir do protótipo do Figma. Corre em paralelo.</p></div>
+      <div class="corpo">
+        <div class="coluna" style="width:250px">
+          <div class="no" data-s="0"><b>Telemetria</b><small>móveis, automático</small></div>
+          <div class="no" data-s="0"><b>Circuito</b><small>horímetro da usina</small></div>
+          <div class="no" data-s="0"><b>Outras máquinas</b><small>lançamento manual</small></div>
+        </div>
+        <div class="seta" data-s="1"></div>
+        <div class="cartao" data-s="1" style="width:500px;gap:8px;padding:18px">
+          <h4 style="font-size:21px">Horímetros e Odômetros</h4>
+          <div class="linha" style="justify-content:space-between;padding:7px 12px;border-radius:10px;background:var(--panel2);font-size:16px"><span>CAM-013 · caminhão</span><span style="color:var(--ink2)">telemetria</span></div>
+          <div class="linha" style="justify-content:space-between;padding:7px 12px;border-radius:10px;background:var(--panel2);font-size:16px"><span>ESC-011 · escavadeira</span><span style="color:var(--ink2)">telemetria</span></div>
+          <div class="linha" style="justify-content:space-between;padding:7px 12px;border-radius:10px;background:var(--panel2);font-size:16px"><span>BR-01 · britador</span><span style="color:var(--ink2)">circuito</span></div>
+          <div class="linha" data-s="2" style="justify-content:space-between;padding:7px 12px;border-radius:10px;background:var(--red-soft);color:#FFB3AD;font-size:16px"><span>PAC-013 · pá carregadeira</span><span>leitura diverge</span></div>
+          <span class="ex">Linhas de exemplo</span>
+        </div>
+        <div class="seta" data-s="3"></div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="relogio"></span>Recorrência por horímetro</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="pulso"></span>Consumo por hora</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Alerta de leitura fora do padrão</div>
+        </div>
+      </div>
+      <div class="rodape" data-s="4"><span class="pilula dep">Junto com: telemetria do Samuel (ConnectTech)</span><span class="pilula">Jonas e Lucas entram na telemetria</span><span class="pilula ok">Vitor alinha com o Samuel e faz a tela pelo protótipo</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ONDA 5 ===================== -->
+<section class="cena onda" id="onda5" data-titulo="Onda 5" data-nome="Produção e plano" data-quando="Data a marcar" data-estado="plan" data-pronto="Toda corretiva ligada a uma parada, o analista, o planejador e os pesquisadores rodando toda semana e os indicadores sem Power BI.">
+  <div class="topo">
+    <div class="titulo"><span class="num">5</span><div><p class="olho">Onda 5 · data a marcar</p><h2>Produção e plano</h2><p class="sub">Corretiva ligada à produção, e o plano de manutenção se ajustando ao que de fato quebra.</p></div></div>
+    <span class="estado plan">Planejada</span>
+  </div>
+  <div class="abas"></div>
+  <div class="area">
+    <div class="ap" id="o5-vinculo" data-aba="Corretiva amarrada" data-tipo="proj" data-resumo="Parada, ordem de serviço e O.M sempre ligadas">
+      <div class="ap-cab"><h3>Toda corretiva amarrada</h3><p>É daqui que saem MTBF, MTTR e disponibilidade de verdade.</p></div>
+      <div class="corpo" style="gap:50px">
+        <div style="position:relative;width:680px;height:420px">
+          <svg width="680" height="420" viewBox="0 0 680 420" style="position:absolute;inset:0" aria-hidden="true">
+            <g data-s="3" style="transform:none">
+              <path class="traco" pathLength="1" d="M280 125 L160 285" stroke="#53648C" stroke-width="4" fill="none"/>
+              <path class="traco" pathLength="1" d="M400 125 L520 285" stroke="#53648C" stroke-width="4" fill="none"/>
+              <path class="traco" pathLength="1" d="M290 345 L390 345" stroke="#53648C" stroke-width="4" fill="none"/>
+            </g>
+          </svg>
+          <div class="no" data-s="0" data-a="pop" style="position:absolute;left:200px;top:0;width:280px"><b>Parada</b><small>usina ou equipamento móvel</small></div>
+          <div class="no" data-s="1" data-a="pop" style="position:absolute;left:0;top:285px;width:290px"><b>Ordem de serviço</b><small>da produção</small></div>
+          <div class="no proj" data-s="2" data-a="pop" style="position:absolute;left:390px;top:285px;width:290px"><b>O.M corretiva</b><small>da manutenção</small></div>
+          <p class="giz" data-s="3" style="position:absolute;left:230px;top:180px;width:220px;text-align:center;font-size:28px">tempo real de parada</p>
+        </div>
+        <div class="coluna cresce">
+          <div class="cartao ci" data-s="4" style="padding:14px 18px;gap:6px"><span class="ex" style="font-style:normal">Hoje</span><p>As pré-ordens abertas pela operação são canceladas: o mecânico já foi lá e arrumou, e nada fica registrado.</p></div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic vd" data-ic="celular"></span><span>Vira O.M na hora<small>o mecânico fecha no app e põe as horas gastas</small></span></div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic la" data-ic="chat"></span>Parada por manutenção sem O.M: a IA pergunta ao gestor por quê</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic" data-ic="gente"></span>A reunião completa o que faltar</div>
+          <span class="pilula dep" data-s="5" style="align-self:flex-start">Usa a pré-ordem nova da Onda 2</span>
+          <div class="chips" data-s="6"><span class="chip ia">MTBF</span><span class="chip ia">MTTR</span><span class="chip ia">Disponibilidade</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o5-analista" data-aba="Analista de corretivas" data-tipo="ia" data-resumo="O que mais para, cruzado com plano e manual" data-classes="foco@1">
+      <div class="ap-cab"><h3>Analista de corretivas</h3><p>Olha o que mais para e leva a proposta para a reunião.</p></div>
+      <div class="corpo" style="gap:50px">
+        <div class="coluna" style="width:560px">
+          <div class="barras" data-s="0" style="transform:none">
+            <i class="top" style="--i:0;height:100%"></i><i class="top" style="--i:1;height:80%"></i><i class="med" style="--i:2;height:56%"></i><i style="--i:3;height:38%"></i><i style="--i:4;height:27%"></i><i style="--i:5;height:19%"></i><i style="--i:6;height:13%"></i><i style="--i:7;height:9%"></i>
+          </div>
+          <span class="ex">Equipamentos que mais param · ilustrativo</span>
+        </div>
+        <div class="coluna cresce">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="busca"></span>Junta as corretivas do dia, da semana e do mês</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic la" data-ic="livro"></span>Toda corretiva gera laudo e muda alguma coisa: o plano ou a execução</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="livro"></span>Lê o plano, o manual e o histórico</div>
+          <div class="saida" data-s="4" data-a="esq"><span class="ic la" data-ic="ideia"></span>Sugere: mudar o plano, a operação ou investir</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic vd" data-ic="gente"></span>Coloca na pauta da reunião</div>
+          <div class="saida" data-s="5" data-a="esq"><span class="ic" data-ic="pulso"></span>Calcula o risco de quebra para o Organizar o dia</div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o5-planejador" data-aba="Planejador do plano" data-tipo="ia" data-resumo="Frequência das preventivas ajustada toda semana" data-classes="risca@1 risca2@3">
+      <div class="ap-cab"><h3>Planejador do plano</h3><p>Uma vez por semana, cada preventiva se ajusta ao que o equipamento pede.</p></div>
+      <div class="corpo" style="gap:24px;align-items:stretch">
+        <div class="cartao cresce" data-s="0" style="justify-content:center">
+          <div class="chips"><span class="chip">Feito 1× na semana</span><span class="chip">Não quebra</span></div>
+          <div class="troca"><span class="de r1">5× na semana</span><span class="para" data-s="1" data-a="pop">→ 1×</span></div>
+          <p>O plano para de baixar o número por excesso.</p>
+        </div>
+        <div class="cartao cresce" data-s="2" style="justify-content:center">
+          <div class="chips"><span class="chip">Corretiva toda semana</span></div>
+          <div class="troca"><span class="de r2">1× no mês</span><span class="para sobe" data-s="3" data-a="pop">→ aumentar</span></div>
+          <p>A preventiva não pega a falha: revisar o serviço.</p>
+        </div>
+      </div>
+      <div class="rodape" data-s="4"><span class="chip ia">Manuais</span><span class="chip ia">Relatos dos mecânicos</span><span class="chip ia">Corretivas</span><span class="chip ia">Cancelamentos</span><span class="chip ia">Horímetro</span><span class="pilula ok">O PCM aprova</span></div>
+    </div>
+    <div class="ap" id="o5-indicadores" data-aba="Indicadores" data-tipo="proj" data-resumo="Planejado × executado e os indicadores sem Power BI">
+      <div class="ap-cab"><h3>Indicadores que contam a verdade</h3><p>Substituem os Power BIs antigos.</p></div>
+      <div class="corpo" style="gap:22px;align-items:stretch">
+        <div class="cartao az" data-s="0" style="width:520px">
+          <h4>Planejado × executado</h4>
+          <svg width="460" height="190" viewBox="0 0 460 190" aria-label="Linha do planejado contra a do executado, ilustrativo">
+            <line x1="0" y1="182" x2="460" y2="182" stroke="#2B3A5E" stroke-width="2"/>
+            <path class="traco" pathLength="1" d="M10 155 L120 120 L230 88 L340 55 L450 22" stroke="#B5C0D6" stroke-width="4" fill="none"/>
+            <path class="traco" pathLength="1" d="M10 157 L120 138 L230 128 L340 102 L450 88" stroke="#3D8BFF" stroke-width="5" fill="none" style="transition-delay:.4s"/>
+          </svg>
+          <p>A foto do plano no início do mês contra o que foi feito. <span class="ex">Ilustrativo</span></p>
+        </div>
+        <div class="cresce" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-content:start">
+          <div class="no ia" data-s="1"><b>Qualidade da validação</b><small>nota por mecânico</small></div>
+          <div class="no" data-s="1"><b>MTBF e MTTR</b><small>corretivas amarradas</small></div>
+          <div class="no" data-s="1"><b>Disponibilidade</b><small>usina e móveis</small></div>
+          <div class="no" data-s="2"><b>Aderência</b><small>pela data-alvo</small></div>
+          <div class="no" data-s="2"><b>Reprogramações</b><small>quantas e por quê</small></div>
+          <div class="no" data-s="2"><b>Preventiva × corretiva</b><small>quanto é planejado</small></div>
+          <div class="no" data-s="3"><b>Backlog em horas</b><small>contra a capacidade</small></div>
+          <div class="no" data-s="3"><b>Interno × externo</b><small>% do serviço feito em casa</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o5-telemetria" data-aba="Telemetria e circuito criam O.M" data-tipo="ia" data-resumo="Móveis e usina já abrem a corretiva, amarrada em toda a empresa">
+      <div class="ap-cab"><h3>Telemetria e circuito já criam a O.M</h3><p>A máquina e a usina avisam, e a corretiva já nasce amarrada.</p></div>
+      <div class="corpo">
+        <div class="coluna" style="width:270px"><div class="no" data-s="0"><span class="ic" data-ic="pulso"></span><b>Telemetria</b><small>horas, consumo e ignição dos móveis</small></div><div class="no" data-s="0"><span class="ic" data-ic="alerta"></span><b>Módulo Usina</b><small>circuito parado ou fora do padrão</small></div></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no ia pulsa" data-s="1" style="width:270px"><b>Ori confere</b><small>histórico e plano do equipamento</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="no proj" data-s="2" style="width:250px"><b>O.M corretiva criada</b><small>ligada à parada, à O.S e ao equipamento</small></div>
+        <div class="coluna cresce" style="margin-left:16px"><div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="elo"></span>Aparece em todo lugar: Kanban, reunião, painel, app e avisos</div><div class="saida" data-s="4" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Fica à vista até alinharem e resolverem</div><p class="giz" data-s="5">Manutenção pela condição, não só pelo calendário.</p></div>
+      </div>
+    </div>
+    <div class="ap" id="o5-canais" data-aba="Como a parada chega" data-tipo="ia" data-resumo="App e WhatsApp, automação e telemetria, depois câmera">
+      <div class="ap-cab"><h3>Como a parada chega na manutenção</h3><p>Pelo rádio, nada fica registrado. A ideia é que toda parada vire O.M sozinha, cada vez com menos gente no meio.</p></div>
+      <div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:center;gap:24px">
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="cartao cresce" data-s="0"><span class="pilula" style="align-self:flex-start">Nível 1</span><h4>App e automação</h4><p>O operador avisa pelo app, ou a automação da usina avisa no corte do motor. Já abre a O.M.</p></div>
+          <div class="seta" data-s="1" style="align-self:center"></div>
+          <div class="cartao cresce" data-s="1"><span class="pilula" style="align-self:flex-start">Nível 2</span><h4>WhatsApp</h4><p>O operador manda mensagem, o supervisor responde em áudio, o áudio vira O.M e o mecânico executa ali mesmo.</p></div>
+          <div class="seta" data-s="2" style="align-self:center"></div>
+          <div class="cartao az cresce" data-s="2"><span class="pilula" style="align-self:flex-start;background:var(--blue2);color:#fff">Nível 3</span><h4>Câmera</h4><p>A câmera vê a máquina parar e já direciona as pessoas, sem ninguém precisar avisar.</p></div>
+        </div>
+        <div class="linha" style="gap:16px;align-items:stretch">
+          <div class="saida cresce" data-s="3"><span class="ic" data-ic="pulso"></span><span>Equipamento móvel: telemetria<small>parou, a Ori pergunta ao operador o motivo</small></span></div>
+          <div class="saida cresce" data-s="4"><span class="ic la" data-ic="relogio"></span><span>Supervisor não respondeu no prazo<small>a decisão passa para outra pessoa</small></span></div>
+        </div>
+        <p class="giz" data-s="5">O rádio continua. Mas o que importa fica registrado.</p>
+      </div>
+    </div>
+    <div class="ap" id="o5-pesquisa" data-aba="Pesquisa e desenvolvimento" data-tipo="ia" data-resumo="Agentes pesquisadores trazem novidades do mercado para a pauta">
+      <div class="ap-cab"><h3>Pesquisa e desenvolvimento</h3><p>Agentes pesquisadores sempre olhando o mercado das máquinas que temos.</p></div>
+      <div class="corpo" style="justify-content:center">
+        <div class="no" data-s="0" style="width:230px"><span class="ic" data-ic="caixa"></span><b>Nossos equipamentos</b><small>modelos, manuais, serviços</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no ia pulsa" data-s="1" style="width:280px"><span class="ic" style="background:rgba(255,255,255,.18);color:#fff" data-ic="busca"></span><b>Agentes pesquisadores</b><small>fabricantes, fóruns, novidades do mercado</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="coluna" style="width:280px">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="relogio"></span>Menos tempo</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="estrela"></span>Mais qualidade</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vd" data-ic="pulso"></span>Mais eficiência</div>
+        </div>
+        <div class="seta" data-s="3"></div>
+        <div class="no proj" data-s="3" style="width:240px"><span class="ic la" data-ic="gente"></span><b>Pauta da reunião</b><small>a equipe decide o que testar</small></div>
+      </div>
+      <div class="linha" style="gap:16px" data-s="4">
+        <div class="saida cresce"><span class="ic la" data-ic="chave"></span><span>Internalizar serviços<small>conforme temos equipamento e conhecimento</small></span></div>
+        <div class="saida cresce"><span class="ic" data-ic="grafico"></span>Acompanhar pelo indicador interno × externo</div>
+      </div>
+      <p class="giz" data-s="5">Uma equipe de P&amp;D sempre ativa, trazendo soluções melhores.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ONDA 6 ===================== -->
+<section class="cena onda" id="onda6" data-titulo="Onda 6" data-nome="Visão 3D" data-quando="Data a marcar" data-estado="plan" data-pronto="Três equipamentos críticos explodidos, o mapa da planta abrindo a ficha de cada um e o plano do tour virtual completo.">
+  <div class="topo">
+    <div class="titulo"><span class="num">6</span><div><p class="olho">Onda 6 · data a marcar</p><h2>Visão 3D</h2><p class="sub">Ver a planta e cada máquina por dentro, com a manutenção em cima.</p></div></div>
+    <span class="estado plan">Planejada</span>
+  </div>
+  <div class="abas"></div>
+  <div class="area">
+    <div class="ap" id="o6-explodido" data-aba="Equipamento explodido" data-tipo="proj" data-resumo="A peça que mais quebra em vermelho" data-classes="aberto@1 realce@2">
+      <div class="corpo" style="gap:30px">
+        <svg class="maq" width="760" height="560" viewBox="0 30 820 560" aria-label="Britador esquemático que se separa em peças; a mandíbula fica vermelha e o eixo laranja">
+          <g class="guia" stroke="#53648C" stroke-width="2" stroke-dasharray="7 8" fill="none">
+            <line x1="410" y1="270" x2="160" y2="150"/><line x1="410" y1="270" x2="650" y2="110"/><line x1="410" y1="270" x2="690" y2="350"/><line x1="410" y1="270" x2="410" y2="500"/><line x1="410" y1="270" x2="130" y2="400"/>
+          </g>
+          <g class="pc" style="--dx:0px;--dy:0px"><rect x="300" y="180" width="220" height="190" rx="18" fill="#26355A" stroke="#5B6B8F" stroke-width="3"/><rect x="330" y="210" width="160" height="130" rx="10" fill="#1E2B49"/></g>
+          <g class="pc" style="--dx:-190px;--dy:-110px"><polygon class="cor vermelho" points="320,200 430,220 420,340 315,330" fill="#3A4A70" stroke="#8090B5" stroke-width="3"/></g>
+          <g class="pc" style="--dx:190px;--dy:-150px"><rect class="cor laranja" x="350" y="250" width="210" height="40" rx="20" fill="#3A4A70" stroke="#8090B5" stroke-width="3"/></g>
+          <g class="pc" style="--dx:210px;--dy:70px"><circle cx="480" cy="290" r="80" fill="#26355A" stroke="#5B6B8F" stroke-width="3"/><circle cx="480" cy="290" r="30" fill="#1E2B49" stroke="#5B6B8F" stroke-width="3"/></g>
+          <g class="pc" style="--dx:0px;--dy:140px"><rect x="250" y="360" width="320" height="50" rx="10" fill="#26355A" stroke="#5B6B8F" stroke-width="3"/></g>
+          <g class="pc" style="--dx:-260px;--dy:120px"><circle class="cor laranja" cx="390" cy="285" r="40" fill="#3A4A70" stroke="#8090B5" stroke-width="3"/><circle cx="390" cy="285" r="15" fill="#1E2B49"/></g>
+        </svg>
+        <div class="coluna cresce" style="gap:14px">
+          <h3 style="margin:0;font-size:32px">O equipamento explodido</h3>
+          <div class="leg" data-s="2"><i style="background:var(--red)"></i>Mais corretivas</div>
+          <div class="leg" data-s="2"><i style="background:var(--orange)"></i>Atenção</div>
+          <div class="leg" data-s="2"><i style="background:#26355A;border:2px solid #5B6B8F"></i>Sem ocorrência</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="clique"></span>Clica na peça: histórico, manual e serviços</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="gente"></span>Abre na reunião quando o equipamento entra em pauta</div>
+          <span class="ex">Desenho esquemático</span>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o6-mapa" data-aba="Mapa 3D da planta" data-tipo="proj" data-resumo="Clicou no equipamento, ele aparece na frente do mapa" data-classes="acende3d@1">
+      <div class="ap-cab"><h3>Mapa 3D da planta</h3><p>Clicou no equipamento, ele aparece na frente do mapa com tudo dele, e dá para explodir.</p></div>
+      <div class="corpo" style="gap:40px">
+        <div class="mapa3d" data-s="0" style="position:relative;width:720px;height:460px;flex:none">
+        <svg width="720" height="460" viewBox="0 0 720 460" aria-label="Mapa isométrico esquemático da planta; o britador clicado abre uma ficha na frente do mapa">
+          <polygon points="360,40 700,210 360,380 20,210" fill="#17223B" stroke="#2B3A5E" stroke-width="2"/>
+          <g><polygon class="bloco3d alerta" points="200,170 260,140 320,170 260,200" fill="#3A4A70"/><polygon points="200,170 260,200 260,250 200,220" fill="#26355A"/><polygon points="260,200 320,170 320,220 260,250" fill="#1E2B49"/></g>
+          <g><polygon class="bloco3d" points="350,120 400,95 450,120 400,145" fill="#3A4A70"/><polygon points="350,120 400,145 400,185 350,160" fill="#26355A"/><polygon points="400,145 450,120 450,160 400,185" fill="#1E2B49"/></g>
+          <g><polygon class="bloco3d atencao" points="430,230 490,200 550,230 490,260" fill="#3A4A70"/><polygon points="430,230 490,260 490,300 430,270" fill="#26355A"/><polygon points="490,260 550,230 550,270 490,300" fill="#1E2B49"/></g>
+          <g><polygon class="bloco3d" points="300,270 340,250 380,270 340,290" fill="#3A4A70"/><polygon points="300,270 340,290 340,320 300,300" fill="#26355A"/><polygon points="340,290 380,270 380,300 340,320" fill="#1E2B49"/></g>
+          <path d="M260 230 L340 280 L490 280" stroke="#53648C" stroke-width="6" fill="none" stroke-linecap="round"/>
+        </svg>
+        <span class="mira" data-s="2" data-a="pop" style="left:228px;top:163px"></span>
+        <div class="ficha3d" data-s="3" data-a="pop">
+          <div class="linha" style="justify-content:space-between;gap:10px"><b>Britador Primário BR-01</b><span class="pilula" style="background:var(--red-soft);color:#FFB3AD">parou 3×</span></div>
+          <svg width="370" height="100" viewBox="0 0 370 100" aria-hidden="true">
+            <rect x="140" y="15" width="90" height="70" rx="10" fill="#26355A" stroke="#5B6B8F" stroke-width="2"/>
+            <polygon points="40,20 100,27 96,83 36,79" fill="#F0544A"/>
+            <rect x="255" y="41" width="90" height="18" rx="9" fill="#F08A3C"/>
+            <line x1="100" y1="50" x2="140" y2="50" stroke="#53648C" stroke-dasharray="4 5" stroke-width="2"/>
+            <line x1="230" y1="50" x2="255" y2="50" stroke="#53648C" stroke-dasharray="4 5" stroke-width="2"/>
+          </svg>
+          <div class="chips"><span class="chip">2 O.M abertas</span><span class="chip proj">Preventiva atrasada</span><span class="chip">Peças e estoque</span><span class="chip">Histórico e manual</span></div>
+          <div class="linha" style="gap:10px"><span class="pilula" style="background:var(--blue2);color:#fff">Explodir equipamento</span><span class="ex">Exemplo</span></div>
+        </div>
+        </div>
+        <div class="coluna cresce">
+          <div class="leg" data-s="1"><i style="background:var(--red)"></i>Parou mais esta semana</div>
+          <div class="leg" data-s="1"><i style="background:var(--orange)"></i>Preventiva atrasada</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="clique"></span>Clicou no equipamento: ele vem para a frente do mapa</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic vm" data-ic="busca"></span>Manutenção, peças e histórico, e o botão de explodir</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic la" data-ic="elo"></span>Liga com o mapa de rotas e a telemetria que já existem</div>
+          <div class="saida" data-s="3" data-a="esq"><span class="ic" data-ic="camera"></span><span>Mapeamento com LiDAR e drone em dezembro<small>junto do projeto do Bruno e do Felipe</small></span></div>
+          <span class="ex">Desenho esquemático</span>
+        </div>
+      </div>
+    </div>
+    <div class="ap" id="o6-falhas" data-aba="Modos de falha" data-tipo="ia" data-resumo="O que costuma quebrar em cada componente">
+      <div class="ap-cab"><h3>Modos de falha por componente</h3><p>A base que pinta o 3D e alimenta o analista.</p></div>
+      <div class="corpo" style="gap:30px;align-items:stretch">
+        <div class="cartao cresce" data-s="0"><h4>Mandíbula</h4><p>desgaste · trinca · solta</p></div>
+        <div class="cartao cresce" data-s="1"><h4>Eixo excêntrico</h4><p>folga · aquecimento · desalinhamento</p></div>
+        <div class="cartao cresce" data-s="2"><h4>Mancal</h4><p>vibração · lubrificação · vedação</p></div>
+        <p class="giz" data-s="3" style="width:300px;align-self:center">A IA monta pelo manual e pelas O.M já feitas.</p>
+      </div>
+    </div>
+    <div class="ap" id="o6-tour" data-aba="Tour virtual completo" data-tipo="proj" data-resumo="Vídeo-aula, manual e a Ori ensinando cada tela">
+      <div class="ap-cab"><h3>Tour virtual completo da manutenção</h3><p>No padrão do tour virtual da Liberação de Acesso, agora para o módulo inteiro.</p></div>
+      <div class="corpo" style="gap:22px;align-items:stretch">
+        <div class="cartao cresce" data-s="0"><span class="ic" data-ic="clique"></span><h4>Tour na tela</h4><p>A Ori mostra cada tela e cada botão.</p></div>
+        <div class="cartao cresce" data-s="1"><span class="ic" data-ic="camera"></span><h4>Vídeo-aula</h4><p>Aulas curtas de cada parte do módulo. A orquestra de agentes de vídeo-aula monta a manutenção inteira em um ou dois dias.</p></div>
+        <div class="cartao cresce" data-s="2"><span class="ic" data-ic="livro"></span><h4>Manual</h4><p>Passo a passo atualizado junto com as regras novas.</p></div>
+      </div>
+      <div class="rodape" data-s="3"><span class="pilula ok">Liberação de Acesso pronta: 37 capítulos, 546 passos, 191 minutos</span><span class="pilula">Plataforma inteira em cerca de 2 semanas de agentes trabalhando</span><span class="pilula">Um passeio geral da manutenção, atualizado a cada entrega</span></div>
+      <p class="giz" data-s="4">Quem chega aprende sozinho, no ritmo dele.</p>
+    </div>
+    <div class="ap" id="o6-pop" data-aba="POP no QR Code" data-tipo="ia" data-resumo="Placa fixa, arquivo sempre atualizado; POP escrito pela IA">
+      <div class="ap-cab"><h3>Procedimentos no QR Code</h3><p>Manual, diagrama, POP e mapa de risco de cada equipamento e área, a um celular de distância.</p></div>
+      <div class="corpo" style="gap:24px;justify-content:center">
+        <div class="no" data-s="0" style="width:240px"><span class="ic" data-ic="caixa"></span><b>Placa com QR Code</b><small>no painel, na máquina, na área</small></div>
+        <div class="seta" data-s="1"></div>
+        <div class="no proj" data-s="1" style="width:260px"><span class="ic la" data-ic="elo"></span><b>Ligado no sistema</b><small>o código nunca muda; o arquivo sim</small></div>
+        <div class="seta" data-s="2"></div>
+        <div class="coluna" style="width:300px">
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="livro"></span>Manual e diagrama</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic" data-ic="lista"></span>POP da área</div>
+          <div class="saida" data-s="2" data-a="esq"><span class="ic vm" data-ic="alerta"></span>Mapa de risco</div>
+        </div>
+        <div class="seta" data-s="3"></div>
+        <div class="no ia pulsa" data-s="3" style="width:300px"><b>Equipe de agentes de POP</b><small>escreve o procedimento a partir de como as pessoas já trabalham e conversam com a Ori</small></div>
+      </div>
+      <p class="giz" data-s="4">Ninguém precisa parar para escrever POP. Ele vem do trabalho.</p>
+    </div>
+    <div class="ap" id="o6-depois" data-aba="Para depois" data-tipo="proj" data-resumo="Ideias para 2027">
+      <div class="ap-cab"><h3>Para depois da onda 6</h3><p>Ideias que somam e ficam no radar.</p></div>
+      <div class="corpo" style="gap:18px;align-items:stretch">
+        <div class="cartao cresce" data-s="0"><span class="ic" data-ic="ok"></span><h4>Rotas de inspeção</h4><p>Checklist com foto por rota de inspeção e lubrificação.</p></div>
+        <div class="cartao cresce" data-s="1"><span class="ic" data-ic="relogio"></span><h4>Backlog × capacidade</h4><p>Horas pendentes contra horas da equipe.</p></div>
+        <div class="cartao cresce" data-s="2"><span class="ic" data-ic="envio"></span><h4>Resumo semanal</h4><p>A IA manda à diretoria o que parou, o que foi feito e o que decidir.</p></div>
+        <div class="cartao cresce" data-s="3"><span class="ic" data-ic="olho"></span><h4>Câmeras e detecção</h4><p>Reconhece pessoas e o que estão fazendo, compara com a O.M e mede as paradas.</p></div>
+        <div class="cartao cresce" data-s="4"><span class="ic" data-ic="caixa"></span><h4>Peças por máquina</h4><p>Quais peças cada equipamento usa, em quais manutenções, e o estoque de cada uma.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+</div>
+<nav class="barra" aria-label="Controles">
+  <button class="bt" id="bt-painel" type="button" aria-label="Abrir o painel de entregas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Painel</button>
+  <button class="bt" id="bt-ant" type="button" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg></button>
+  <button class="bt pri" id="bt-prox" type="button" aria-label="Avançar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg></button>
+  <div class="mapa" id="mapa"></div>
+  <span class="onde" id="onde"></span>
+</nav>
+</div>
+
+<script>
+var ICONES={
+ok:'<path d="M20 6 9 17l-5-5"/>',
+chat:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+chave:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+estrela:'<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>',
+busca:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+livro:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+ideia:'<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+gente:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+relogio:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+pulso:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+alerta:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+envio:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+caixa:'<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+elo:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+celular:'<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+clique:'<path d="M9 9l5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="m5.1 8-2.9-.8"/><path d="M14 4.1 12 6"/>',
+mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+nuvem:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+cadeado:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+escudo:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+alvo:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+lista:'<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+olho:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+brilho:'<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
+calendario:'<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+grafico:'<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>',
+arvore:'<rect width="6" height="6" x="9" y="2" rx="1"/><rect width="6" height="6" x="2" y="16" rx="1"/><rect width="6" height="6" x="16" y="16" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+foto:'<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>'
+};
+document.querySelectorAll('[data-ic]').forEach(function(el){el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONES[el.dataset.ic]||'')+'</svg>';});
+
+function esc(s){return String(s).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m];});}
+var cenas=[].slice.call(document.querySelectorAll('.cena'));
+
+/* visão geral de cada onda (primeira aba) */
+cenas.forEach(function(cena){
+  if(!cena.classList.contains('onda'))return;
+  var aps=[].slice.call(cena.querySelectorAll('.ap'));
+  var vg=document.createElement('div');
+  var muitas=aps.length>7;
+  vg.className='ap'; vg.id=cena.id+'-visao'; vg.dataset.aba='Visão geral'; vg.dataset.geral='1';
+  var h='<div class="corpo" style="flex-direction:column;align-items:stretch;justify-content:flex-start;gap:18px"><div class="vg'+(muitas?' muitas':'')+'">';
+  aps.forEach(function(ap,i){h+='<button type="button" class="vgc '+(ap.dataset.tipo||'')+'" data-ir="'+ap.id+'" data-s="'+Math.min(i,6)+'" data-a="pop"><b>'+esc(ap.dataset.aba)+'</b><span>'+esc(ap.dataset.resumo||'')+'</span></button>';});
+  h+='</div><div class="pronto" data-s="7"><span class="ic vd" data-ic="ok"></span><span><b>Pronto na sexta quando: </b>'+esc(cena.dataset.pronto)+'</span></div></div>';
+  vg.innerHTML=h;
+  vg.querySelector('[data-ic]').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">'+ICONES.ok+'</svg>';
+  cena.querySelector('.area').insertBefore(vg,aps[0]);
+});
+/* abas */
+cenas.forEach(function(cena){
+  var bar=cena.querySelector('.abas'); if(!bar)return;
+  bar.innerHTML=[].slice.call(cena.querySelectorAll('.ap')).map(function(ap,i){return '<button type="button" class="aba '+(ap.dataset.tipo||'')+'" data-t="'+i+'">'+(ap.dataset.tipo?'<i></i>':'')+esc(ap.dataset.aba)+'</button>';}).join('');
+});
+/* painel */
+(function(){
+  var ondas=cenas.filter(function(c){return c.classList.contains('onda');});
+  var h='',total=0,ia=0,feitas=0;
+  ondas.forEach(function(o,i){
+    h+='<div class="col"><button type="button" class="col-cab '+o.dataset.estado+'" data-ir="'+o.id+'-visao" data-s="'+(i+1)+'"><span class="q">Onda '+(i+1)+' · '+esc(o.dataset.quando)+'</span><b>'+esc(o.dataset.nome)+'</b></button>';
+    o.querySelectorAll('.ap:not([data-geral])').forEach(function(ap){
+      total++; if(ap.dataset.tipo==='ia')ia++; if(ap.dataset.tipo==='ok')feitas++;
+      h+='<button type="button" class="ent '+(ap.dataset.tipo||'')+'" data-ir="'+ap.id+'" data-s="'+(i+1)+'">'+esc(ap.dataset.aba)+'</button>';
+    });
+    h+='</div>';
+  });
+  document.getElementById('colunas').innerHTML=h;
+  document.getElementById('contas').innerHTML='<div><b>'+total+'</b><span>entregas</span></div><div><b style="color:var(--green)">'+feitas+'</b><span>já feitas</span></div><div><b style="color:var(--blue)">'+ia+'</b><span>rotinas de IA</span></div><div><b>Onda 6</b><span>tudo entregue</span></div>';
+})();
+
+/* motor */
+var palco=document.getElementById('palco'),tela=document.getElementById('tela');
+var c=0,t=0,timers=[];
+var mq=matchMedia('(max-width:760px)');
+var larguras=[].slice.call(palco.querySelectorAll('[style]')).filter(function(el){return !el.closest('svg')&&/px$/.test(el.style.width);});
+larguras.forEach(function(el){el.dataset.w=el.style.width;});
+function modoCel(){var m=mq.matches;larguras.forEach(function(el){el.style.width=m?'':el.dataset.w;});}
+function aps(i){return [].slice.call(cenas[i].querySelectorAll('.ap'));}
+function nAbas(i){return Math.max(1,aps(i).length);}
+document.getElementById('mapa').innerHTML=cenas.map(function(el,i){return '<button type="button" class="mp" data-i="'+i+'">'+esc(el.dataset.titulo)+'</button>';}).join('');
+function limpa(el){
+  el.querySelectorAll('.on').forEach(function(e){e.classList.remove('on');});
+  el.querySelectorAll('[data-classes]').forEach(function(p){p.dataset.classes.split(' ').forEach(function(x){if(x)p.classList.remove(x.split('@')[0]);});});
+}
+function revela(alvo,passo){
+  alvo.querySelectorAll('[data-s]').forEach(function(e){
+    var s=+e.dataset.s; e.style.transitionDelay=(s*passo)+'ms';
+  });
+  requestAnimationFrame(function(){requestAnimationFrame(function(){alvo.querySelectorAll('[data-s]').forEach(function(e){e.classList.add('on');});});});
+  (alvo.dataset.classes||'').split(' ').forEach(function(x){
+    if(!x)return; var p=x.split('@'); timers.push(setTimeout(function(){alvo.classList.add(p[0]);},(+p[1])*passo+250));
+  });
+}
+function mostra(){
+  timers.forEach(clearTimeout); timers=[];
+  cenas.forEach(function(el,i){el.classList.toggle('ativa',i===c); limpa(el);});
+  var cena=cenas[c], lista=aps(c);
+  cena.querySelectorAll('.aba').forEach(function(b,i){b.classList.toggle('on',i===t);});
+  lista.forEach(function(ap,i){ap.classList.toggle('ativa',i===t);});
+  var alvo=lista.length?lista[t]:cena;
+  revela(alvo,mq.matches?(cena.id==='painel'?60:200):(cena.id==='painel'?160:420));
+  if(mq.matches){palco.scrollTop=0;var ab=cena.querySelector('.aba.on'),bar=cena.querySelector('.abas');if(ab&&bar)bar.scrollLeft=ab.offsetLeft-bar.offsetLeft-bar.clientWidth/2+ab.offsetWidth/2;}
+  document.querySelectorAll('.mp').forEach(function(b,i){b.classList.toggle('on',i===c);});
+  document.getElementById('onde').textContent=lista.length?(lista[t].dataset.aba+' · '+(t+1)+'/'+lista.length):'';
+  try{history.replaceState(null,'','#'+(lista.length?lista[t].id:cena.id));}catch(e){}
+}
+function prox(){if(t<nAbas(c)-1)t++;else if(c<cenas.length-1){c++;t=0;}mostra();}
+function ant(){if(t>0)t--;else if(c>0){c--;t=nAbas(c)-1;}mostra();}
+function ir(id){
+  var el=document.getElementById(id); if(!el)return;
+  var cena=el.closest('.cena'); c=cenas.indexOf(cena);
+  t=el.classList.contains('ap')?aps(c).indexOf(el):0; mostra();
+}
+document.getElementById('bt-prox').addEventListener('click',prox);
+document.getElementById('bt-ant').addEventListener('click',ant);
+document.getElementById('bt-painel').addEventListener('click',function(){ir('painel');});
+document.getElementById('mapa').addEventListener('click',function(e){var b=e.target.closest('.mp');if(b){c=+b.dataset.i;t=0;mostra();}});
+palco.addEventListener('click',function(e){
+  var a=e.target.closest('.aba'); if(a){t=+a.dataset.t;mostra();return;}
+  var r=e.target.closest('[data-ir]'); if(r){ir(r.dataset.ir);}
+});
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();prox();}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();ant();}
+  else if(e.key==='p'||e.key==='P'){ir('painel');}
+});
+var tx=null,ty=0;
+palco.addEventListener('touchstart',function(e){if(e.touches.length!==1||e.target.closest('.abas')){tx=null;return;}tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+palco.addEventListener('touchend',function(e){if(tx===null)return;var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;tx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){if(dx<0)prox();else ant();}},{passive:true});
+function escala(){modoCel();var w=tela.clientWidth,h=tela.clientHeight;var k=Math.min(w/1600,h/900)*0.97;palco.style.transform='translate(-50%,-50%) scale('+k+')';}
+addEventListener('resize',escala);escala();
+var inicial=(location.hash||'').slice(1);
+if(inicial&&document.getElementById(inicial))ir(inicial);else mostra();
+</script>
+
+</body></html>
